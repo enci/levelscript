@@ -288,8 +288,8 @@ TEST_CASE("graph rules: assignments are collected in lexicographic node order") 
 
 TEST_CASE("graph rules: guards and edges filter assignments") {
     // a guard reads the node's region in the source; an edge line needs adjacency
-    auto chests = generate(ts::stamped(dungeon, "level", {"R H R H W"},
-        "everywhere { layout { ?n ?m ?n -- ?m } when (n.level is R) when (m.level is H) => n.items = chest }"));
+    auto chests = generate(ts::stamped(dungeon, "ids", {"1 2 1 2 3"},
+        "everywhere { areas { ?n ?m ?n -- ?m } when (n.ids == 1) when (m.ids == 2) => n.items = chest }"));
     CHECK(ts::show(chests, "items") == "c.c..");
     // non-induced: unlisted edges are fine; `!adjacent` excludes them
     auto pairs = generate(ts::stamped(dungeon, "level", chain,
@@ -324,10 +324,10 @@ TEST_CASE("graph rules: the write mask works on regions") {
 
 TEST_CASE("graph rules: writing the source changes the next extraction") {
     // the hall becomes room: A, the hall, and B merge into one region
-    auto lv = generate(ts::stamped(dungeon, "level", {"R R H R"},
-        "once { layout { ?n } when (n.level is H) => n.level = R }"));
-    CHECK(ts::show(lv, "level") == "RRRR");
-    CHECK(lv.graph("layout").node_count() == 1);
+    auto merged = generate(ts::stamped(dungeon, "level", {"R R H R"},
+        "once { level[H] => level[R] }"));
+    CHECK(ts::show(merged, "level") == "RRRR");
+    CHECK(merged.graph("map").node_count() == 1);
     // a step mode re-extracts after every application: prune to one room
     auto pruned = generate(ts::stamped(dungeon, "level", {"R H R H R H R H R"},
         "grow { map { ?n } when (n.degree == 1) => n.level = W }"));

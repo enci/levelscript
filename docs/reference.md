@@ -546,7 +546,7 @@ See also: grid, where, params
 
 A read-only view of a grid as rooms and their connections: `name: graph of grid`.
 
-Each connected patch of one value is a **node**. Nodes that touch are connected. With `(nodes=..., edges=...)`, only cells of the `nodes` values become nodes, and cells of the `edges` values (halls, doors) connect the nodes they touch. The graph updates itself whenever its grid changes.
+Each connected patch of one value is a **node** (in a tag grid, a connected patch of any `nodes` values is one node). Nodes that touch are connected. With `(nodes=..., edges=...)`, only cells of the `nodes` values become nodes, and cells of the `edges` values (halls, doors) connect the nodes they touch. The graph updates itself whenever its grid changes.
 
 ```ls
 layers {

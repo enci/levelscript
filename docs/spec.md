@@ -292,7 +292,7 @@ layers {
     rooms:  grid of room
     zones:  grid of number
     map:    graph of level(nodes=R, edges=H)   // rooms joined through halls
-    layout: graph of level(nodes=R|H)          // rooms and halls, each a node
+    layout: graph of level(nodes=R|H)          // rooms and the halls touching them, one node per patch
     areas:  graph of zones                     // one node per zone
 }
 ```
@@ -307,7 +307,7 @@ layers {
 
 `M` and `E` are tag masks over the source's tagset (section 5.3). They must select at least one value and must not share one (check 50). The masked forms need a tag-grid source; a number-grid source takes the first form only (check 49). To leave values of a number grid out of its graph, a rule writes them empty first.
 
-**Nodes.** A node is a **value region**: a maximal set of node cells that hold one value and are connected through 4-neighbours (cells sharing a side) holding that value too. One value means an identical stored mask in a tag grid (exact equality, as in section 5.11), or the same integer in a number grid. Two separate patches of the same value are two nodes; adjacent cells of different values belong to different nodes.
+**Nodes.** In a number grid a node is a **value region**: a maximal set of cells holding the same integer, connected through 4-neighbours (cells sharing a side). Two separate patches of one value are two nodes; adjacent cells of different values belong to different nodes. In a tag grid a node is a maximal 4-connected set of node cells, whatever values they hold: with `nodes=R|H`, a patch of `R` and `H` cells touching each other is one node. A node's `value` (section 5.12) is the union of its cells' masks, which for a patch of one value is that value.
 
 **Edges.** A **connector region** is a maximal 4-connected set of connector cells; unlike a node, it does not split by value. Two distinct nodes are **adjacent**, joined by one undirected edge, iff a cell of one is a 4-neighbour of a cell of the other, or one connector region has a 4-neighbour in each. A connector region touching k nodes therefore joins every pair of them. The graph is simple: at most one edge per pair, and no edge from a node to itself. A cell that is neither a node cell nor a connector cell, empty cells included, separates: contact across it joins nothing. The masks share no value (check 50), but a union write can store one that overlaps both: such a cell is a node cell.
 

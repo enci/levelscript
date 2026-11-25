@@ -231,22 +231,36 @@ TEST_CASE("graph: empty cells separate") {
     CHECK(g.neighbors(1).empty());
 }
 
-TEST_CASE("graph: tag values split by exact equality") {
-    // a union cell holds a different value from either member
+TEST_CASE("graph: touching node cells of a tag grid are one node") {
+    // whatever values they hold: a union cell and its neighbour merge
     auto g = generate(stamped(algo, "level", {"R|W R"})).graph("whole");
+    REQUIRE(g.node_count() == 1);
+    CHECK(g.node_size(0) == 2);
+    CHECK(g.neighbors(0).empty());
+
+    // nodes=R|H: a room and the hall touching it are one node
+    auto l = generate(stamped(algo, "level", {"R R H", ". . .", "H . R"})).graph("layout");
+    REQUIRE(l.node_count() == 3);
+    CHECK(l.node_size(0) == 3);
+    CHECK(l.node_at(2, 0) == 0);
+    CHECK(l.neighbors(0).empty());
+}
+
+TEST_CASE("graph: a number grid's nodes split by value") {
+    std::string decls = "layers {\n    ids: grid of number\n    g: graph of ids\n}";
+    auto g = generate(stamped(decls, "ids", {"1 1 2"})).graph("g");
     REQUIRE(g.node_count() == 2);
+    CHECK(g.node_size(0) == 2);
     CHECK(g.neighbors(0) == ids({1}));
 }
 
-TEST_CASE("graph: nodes=M excludes and splits") {
+TEST_CASE("graph: nodes=M excludes and separates") {
     auto g = generate(stamped(algo, "level", {"R R H R W R"})).graph("layout");
-    REQUIRE(g.node_count() == 4);   // R, H, R, R
-    CHECK(g.node_size(0) == 2);
+    REQUIRE(g.node_count() == 2);   // R R H R, R
+    CHECK(g.node_size(0) == 4);
     CHECK(g.node_at(4, 0) == -1);   // W is outside the mask, and separates
-    CHECK(g.neighbors(0) == ids({1}));
-    CHECK(g.neighbors(1) == ids({0, 2}));
-    CHECK(g.neighbors(2) == ids({1}));
-    CHECK(g.neighbors(3).empty());
+    CHECK(g.neighbors(0).empty());
+    CHECK(g.neighbors(1).empty());
 }
 
 TEST_CASE("graph: a connector joins the nodes it touches") {
@@ -281,19 +295,20 @@ TEST_CASE("graph: dangling and parallel connectors") {
     CHECK(parallel.neighbors(0) == ids({1}));
 }
 
-TEST_CASE("graph: direct contact joins nodes in the connector form") {
+TEST_CASE("graph: touching node cells merge in the connector form") {
     auto g = generate(stamped(algo, "level", {"R X . R"})).graph("walls");
-    REQUIRE(g.node_count() == 3);
-    CHECK(g.neighbors(0) == ids({1}));
-    CHECK(g.neighbors(2).empty());
+    REQUIRE(g.node_count() == 2);
+    CHECK(g.node_size(0) == 2);
+    CHECK(g.neighbors(0).empty());
+    CHECK(g.neighbors(1).empty());
 }
 
 TEST_CASE("graph: a cell overlapping both masks is a node cell") {
-    // R|H is its own value: a node between two rooms, adjacent to both
+    // R|H is a node cell: it joins the rooms beside it into one node
     auto g = generate(stamped(algo, "level", {"R R|H R"})).graph("map");
-    REQUIRE(g.node_count() == 3);
-    CHECK(g.node_at(1, 0) == 1);
-    CHECK(g.neighbors(1) == ids({0, 2}));
+    REQUIRE(g.node_count() == 1);
+    CHECK(g.node_at(1, 0) == 0);
+    CHECK(g.node_size(0) == 3);
 }
 
 TEST_CASE("graph: regions are 4-connected") {
@@ -303,17 +318,17 @@ TEST_CASE("graph: regions are 4-connected") {
 }
 
 TEST_CASE("graph: node ids follow the row-major order of first cells") {
-    // row 0 is scanned first: the right R (2,0) comes before the H region (1,1)
-    auto g = generate(stamped(algo, "level", {"R . R", "R H H"})).graph("layout");
+    // row 0 is scanned first: the right R (2,0) comes before the H region (1,2)
+    auto g = generate(stamped(algo, "level", {"R . R", "R . .", ". H ."})).graph("layout");
     REQUIRE(g.node_count() == 3);
     CHECK(g.node_at(0, 0) == 0);
     CHECK(g.node_at(2, 0) == 1);
-    CHECK(g.node_at(1, 1) == 2);
+    CHECK(g.node_at(1, 2) == 2);
     CHECK(g.node_at(0, 1) == 0);
     // a region whose first cell lies right of another's on the same row
     auto u = generate(stamped(algo, "level", {". R", "R R"})).graph("layout");
     REQUIRE(u.node_count() == 1);
-    auto v = generate(stamped(algo, "level", {". H", "R H"})).graph("layout");
+    auto v = generate(stamped(algo, "level", {". H", "R W"})).graph("layout");
     REQUIRE(v.node_count() == 2);
     CHECK(v.node_at(1, 0) == 0);
     CHECK(v.node_at(0, 1) == 1);
@@ -530,15 +545,16 @@ rule open_if_unconnected(rotation=all) {
 }
 
 TEST_CASE("graph: multi-cell graph patterns and variants") {
-    std::vector<std::string> fix = {"R R R H R", "R R R . ."};
-    std::string rule = " { layout[?a ?b] when (a.size > 4 && b.size == 1) => items[chest *] }";
-    CHECK(show(generate(stamped(dungeon, "level", fix, "everywhere" + rule)), "items") ==
+    // adjacent nodes only exist in a number grid's graph
+    std::vector<std::string> fix = {"1 1 1 2 3", "1 1 1 . ."};
+    std::string rule = " { areas[?a ?b] when (a.size > 4 && b.size == 1) => items[chest *] }";
+    CHECK(show(generate(stamped(dungeon, "ids", fix, "everywhere" + rule)), "items") ==
           "..c../.....");
 
-    std::vector<std::string> up = {". H .", "R R R", "R R R"};
-    CHECK(show(generate(stamped(dungeon, "level", up, "everywhere" + rule)), "items") ==
+    std::vector<std::string> up = {". 2 .", "1 1 1", "1 1 1"};
+    CHECK(show(generate(stamped(dungeon, "ids", up, "everywhere" + rule)), "items") ==
           ".../.../...");
-    CHECK(show(generate(stamped(dungeon, "level", up, "everywhere (rotation=all)" + rule)),
+    CHECK(show(generate(stamped(dungeon, "ids", up, "everywhere (rotation=all)" + rule)),
                "items") == ".../.c./...");
 }
 
@@ -601,10 +617,10 @@ TEST_CASE("graph: a batch's reads after writing the source cache no stale graph"
     // Two one-cell regions merge in one pass. The second application reads
     // size() after the first wrote the source; that read must not cache the
     // pre-pass graph for the statements after the pass.
-    auto lv = generate(stamped(dungeon, "level", {"R H"},
-        "everywhere { layout[?n] => level[ (if(n.size == 1, H, W)) ] }\n"
-        "    everywhere { layout[?n] when (n.size == 2) => items[chest] }"));
-    CHECK(show(lv, "level") == "HH");
+    auto lv = generate(stamped(dungeon, "ids", {"1 2"},
+        "everywhere { areas[?n] => ids[ (if(n.size == 1, 1, 3)) ] }\n"
+        "    everywhere { areas[?n] when (n.size == 2) => items[chest] }"));
+    CHECK(show(lv, "ids") == "11");
     CHECK(show(lv, "items") == "cc");
 }
 
@@ -839,7 +855,7 @@ TEST_CASE("graph: some(), every(), and count() test a region's cells") {
         "    once { level[R *] => level[W *] }\n"
         "    everywhere { layout[?n] when (some(n, level[H])) => rooms[Boss] }"));
     CHECK(show(src, "ids") == "22.1");
-    CHECK(show(src, "rooms") == "..B.");
+    CHECK(show(src, "rooms") == ".BBB");   // the hall and the rooms beside it are one node
 }
 
 TEST_CASE("graph: graph names and visibility in rules") {

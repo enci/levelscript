@@ -29,27 +29,31 @@ graph_data extract_graph(compiled_graph const& g, bool is_number,
         if (y + 1 < height) f(i + width);
     };
 
-    // Value regions, in row-major order of their first cell.
+    // Regions, in row-major order of their first cell. A number grid's nodes
+    // are regions of one integer; a tag grid's are connected patches of node
+    // cells, whatever mix of masked values they hold.
     std::vector<size_t> stack;
     for (size_t i = 0; i < n; ++i) {
         if (d.node_of[i] >= 0 || !is_node(i)) continue;
         int id = (int)d.sizes.size();
         int count = 0;
+        int64_t value = cells[i];
         d.node_of[i] = id;
         stack.push_back(i);
         while (!stack.empty()) {
             size_t c = stack.back();
             stack.pop_back();
             ++count;
+            if (!is_number) value |= cells[c];
             neighbours(c, [&](size_t j) {
-                if (d.node_of[j] < 0 && cells[j] == cells[i] && is_node(j)) {
+                if (d.node_of[j] < 0 && (!is_number || cells[j] == cells[i]) && is_node(j)) {
                     d.node_of[j] = id;
                     stack.push_back(j);
                 }
             });
         }
         d.sizes.push_back(count);
-        d.values.push_back(cells[i]);
+        d.values.push_back(value);
     }
 
     d.adj.resize(d.sizes.size());

@@ -10,7 +10,7 @@ struct graph_data {
     int width{0}, height{0};
     std::vector<int>              node_of;   // per cell, row-major; -1 = no node
     std::vector<int>              sizes;     // per node: its region's cell count
-    std::vector<int64_t>          values;    // per node: the value its cells hold
+    std::vector<int64_t>          values;    // per node: the value of its cells (their union, in a tag grid)
     std::vector<std::vector<int>> adj;       // per node: adjacent nodes, ascending
     // Each node's cells, row-major flat indices: node n's are
     // region_cells[region_start[n] .. region_start[n + 1]).
@@ -26,7 +26,8 @@ struct graph_data {
 };
 
 // Extract graph `g` from its source's cells (`width` x `height`, row-major).
-// Nodes are 4-connected regions of one exact value, numbered in row-major
+// Nodes are 4-connected regions of node cells (of one integer, for a number
+// grid), numbered in row-major
 // order of their first cell; a connector region joins every node it touches.
 graph_data extract_graph(compiled_graph const& g, bool is_number,
                          std::vector<int64_t> const& cells, int width, int height);
