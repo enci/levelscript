@@ -604,21 +604,21 @@ TEST_CASE("sequence: an inline rule behaves exactly as the named rule") {
     std::string decls = "tag t { a, b, c }\nlayers { g: grid of t }\n";
     check_equivalent(
         decls + "rule fill { g[.] => g[a] }\n"
-                "rule mark(rotation=all) { g[a a] => g[* b] }\n"
+                "rule mark<rotation=all> { g[a a] => g[* b] }\n"
                 "rule mix { all g[a] => g[c], g[b] => { any g[a] g[c] } }\n"
                 "sequence main { resize(6, 5) everywhere fill grow(7) mark settle mix }\n",
         decls + "sequence main {\n"
                 "    resize(6, 5)\n"
                 "    everywhere { g[.] => g[a] }\n"
-                "    grow(7) (rotation=all) { g[a a] => g[* b] }\n"
+                "    grow(7) <rotation=all> { g[a a] => g[* b] }\n"
                 "    settle { all\n        g[a] => g[c]\n        g[b] => { any g[a] g[c] }\n    }\n"
                 "}\n");
 }
 
 TEST_CASE("sequence Q34: sequences take no attributes") {
-    CHECK(compile_result(fill_decls + "sequence s(rotation=all) { everywhere fill }\n"
+    CHECK(compile_result(fill_decls + "sequence s<rotation=all> { everywhere fill }\n"
                          "sequence main { resize(1, 1)  once s }\n")
-          .has_error("expected '{' after sequence name 's'; sequences take no attributes"));
+          .has_error("a sequence takes no attributes; write them on the rules it applies"));
 }
 
 TEST_CASE("sequence Q35: rule-level checks still apply inside a body") {

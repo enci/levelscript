@@ -246,7 +246,7 @@ TEST_CASE("api: rotation variants match reshaped patterns") {
 tag algo { S, W }
 layers { algo: grid of algo }
 rule seed_top { algo[.] => algo[S] }
-rule mark(rotation=all) {
+rule mark<rotation=all> {
     algo[S .]
     =>
     algo[S W]
@@ -317,7 +317,7 @@ static const std::string grow_src = R"(
 tag algo { S }
 layers { algo: grid of algo }
 rule plant { algo[.] => algo[S] }
-rule spread(rotation=all) {
+rule spread<rotation=all> {
     algo[S .]
     =>
     algo[* S]
@@ -370,7 +370,7 @@ TEST_CASE("api: stabilize sweeps to a fixpoint") {
 tag algo { S }
 layers { algo: grid of algo }
 rule plant { algo[.] => algo[S] }
-rule flood(rotation=all) {
+rule flood<rotation=all> {
     algo[S .]
     =>
     algo[* S]
@@ -392,7 +392,7 @@ TEST_CASE("api: settle(N) counts sweeps") {
 tag algo { S }
 layers { algo: grid of algo }
 rule plant { algo[.] => algo[S] }
-rule flood(rotation=all) {
+rule flood<rotation=all> {
     algo[S .]
     =>
     algo[* S]
@@ -990,7 +990,7 @@ TEST_CASE("api: H-flip of a same-LHS rule writes both orientations") {
 tag t { a, b, c }
 layers { g: grid of t }
 rule fill { g[.] => g[a] }
-rule pair(symmetry=horizontal) { g[a a] => g[b c] }
+rule pair<symmetry=horizontal> { g[a a] => g[b c] }
 sequence main {
     resize(2, 1)
     everywhere fill
@@ -1019,7 +1019,7 @@ TEST_CASE("api: rotation=all on a symmetric LHS reaches every write corner") {
 tag t { s, f }
 layers { g: grid of t }
 rule fill { g[.] => g[s] }
-rule reduce(rotation=all) {
+rule reduce<rotation=all> {
     g[
         s s
         s s ]
@@ -1137,7 +1137,7 @@ layers {
     level: grid of geo
 }
 rule split { regions[.] => regions[ (if(x < 3, 7, 40)) ] }
-rule wall_between(rotation=all) {
+rule wall_between<rotation=all> {
     regions[?a *]
     where[* (regions != a)]
     =>
@@ -1270,7 +1270,7 @@ layers {
     marks: grid of number
 }
 rule ramp { regions[.] => regions[ (10 - x) ] }
-rule step(rotation=all) {
+rule step<rotation=all> {
     regions[?a *]
     where[* (regions == a + 1)]
     =>
@@ -1351,7 +1351,7 @@ layers {
 }
 rule core { level[.] where[ (x == 1 && y == 1) ] => level[wall] }
 rule doors { level[.] where[ ((x == 2 && y == 1) || (x == 1 && y == 0)) ] => level[door] }
-rule touch(rotation=all) { level[wall !.] => tiles[* 1] }
+rule touch<rotation=all> { level[wall !.] => tiles[* 1] }
 sequence main {
     resize(3, 3)
     once core

@@ -166,13 +166,13 @@ TEST_CASE("graph rules: block form") {
     // a complement is a fine test: any value but the ones named
     ok(world + "rule r { plan { ?n } when (n.rooms is !Hall) => n.rooms = Inn }\n");
     // no shape, no variants; symmetry=none de-duplicates
-    CHECK(compile_result(world + "rule r(rotation=all) { plan { ?n } => n.rooms = Inn }\n")
+    CHECK(compile_result(world + "rule r<rotation=all> { plan { ?n } => n.rooms = Inn }\n")
               .has_error("takes no 'rotation' and no 'symmetry' but 'none'"));
-    CHECK(compile_result(world + "rule r(symmetry=horizontal) { plan { ?n } => n.rooms = Inn }\n")
+    CHECK(compile_result(world + "rule r<symmetry=horizontal> { plan { ?n } => n.rooms = Inn }\n")
               .has_error("takes no 'rotation' and no 'symmetry' but 'none'"));
-    CHECK(compile_result(world + "sequence s { once (rotation=90) { plan { ?n } => n.rooms = Inn } }\n")
+    CHECK(compile_result(world + "sequence s { once <rotation=90> { plan { ?n } => n.rooms = Inn } }\n")
               .has_error("takes no 'rotation' and no 'symmetry' but 'none'"));
-    ok(world + "rule r(symmetry=none) { plan { ?a -- ?b } => a.rooms = Inn }\n");
+    ok(world + "rule r<symmetry=none> { plan { ?a -- ?b } => a.rooms = Inn }\n");
     // one body, one kind of sub-rule
     CHECK(rule_with("all\n plan { ?n } => n.rooms = Inn\n rooms[Hall] => rooms[Inn]")
               .has_error("cannot mix graph and grid sub-rules"));

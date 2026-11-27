@@ -1,0 +1,12 @@
+// E194: check 66 - a complement for a written parameter.
+// @expect error
+// @expect stderr-contains tag complement '!' is not allowed on the write side
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?v: geo) { level[.] => level[v] }
+sequence main { resize(1, 1) everywhere r(!F) }

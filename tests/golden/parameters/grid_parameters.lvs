@@ -1,0 +1,32 @@
+// @seed=5
+// Section 5.14: grid parameters, bound at compile time - one rule over two
+// grids of the same tagset, a number grid passed to an operation, and a
+// selector and a bare `pred` holding parameters.
+// @expect run-ok
+
+tag geo { F, W }
+tag mk  { X }
+layers {
+    a:     grid of geo
+    b:     grid of geo
+    zones: grid of number
+    marks: grid of mk
+    map:   graph of a(nodes=F)
+}
+
+rule copy(?from: grid of geo, ?to: grid of geo, ?v: geo) { from[v] to[.] => to[v] }
+rule mark_rooms(?k: geo) { map {?n} when (count(n, a[k]) > 1) => n.marks = X }
+
+sequence split(?z: grid of number, ?site: geo) {
+    voronoi(sites=(a is site), into=z)
+}
+
+sequence main {
+    resize(6, 4)
+    everywhere { a[.] => a[W] }
+    scatter(5) { a[W] => a[F] }
+    everywhere copy(a, b, F)
+    everywhere copy(from=b, to=a, v=W)
+    once split(zones, F)
+    everywhere mark_rooms(F)
+}

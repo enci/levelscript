@@ -1,0 +1,37 @@
+// @seed=3
+// Auto-tiling with rule parameters: one rule picks edge tiles for any
+// terrain of any grid. Its grids and the terrain come in as parameters, and
+// the type variable T stands for whatever tagset the caller's grid holds -
+// so the rule could live in its own module and serve every generator.
+// @expect grid tiles count(.) > 0
+
+tag terrain { rock, water, sand }
+layers {
+    land:  grid of terrain   // @view=fill
+    tiles: grid of number    // @view=text
+}
+
+// Tile `solid` in `src` by which of its sides are open, into tile ids
+// base .. base + 4 of `into`.
+rule edge_tiles(?src: grid of ?T, ?solid: T, ?into: grid of number, ?base: number = 0) { ordered
+    src[* solid *, solid solid solid, * solid *] => into[* * *, * base *, * * *]          // inside
+    src[* !solid *, * solid *, * * *]           => into[* * *, * (base + 1) *, * * *]    // open above
+    src[* * *, * solid *, * !solid *]           => into[* * *, * (base + 2) *, * * *]    // open below
+    src[* * *, !solid solid *, * * *]           => into[* * *, * (base + 3) *, * * *]    // open left
+    src[* * *, * solid !solid, * * *]           => into[* * *, * (base + 4) *, * * *]    // open right
+}
+
+// Remove one-cell spurs of `solid`, then pick the tiles.
+sequence paint_terrain(?src: grid of ?T, ?solid: T, ?into: grid of number, ?base: number = 0) {
+    settle <rotation=90> { src[?o solid ?o] when (o != solid) => src[* (o) *] }
+    everywhere edge_tiles(src, solid, into, base)
+}
+
+sequence main {
+    resize(16, 10)
+    everywhere { land[.] => land[sand] }
+    scatter(8) { land[sand sand, sand sand] => land[rock rock, rock rock] }
+    scatter(6) { land[sand sand, sand sand] => land[water water, water water] }
+    once paint_terrain(land, rock, tiles, 40)                       // rock: tiles 40-44
+    once paint_terrain(src=land, solid=water, into=tiles, base=80)  // water: tiles 80-84
+}

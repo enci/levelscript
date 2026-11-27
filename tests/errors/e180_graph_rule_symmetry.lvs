@@ -12,5 +12,5 @@ layers {
     map:   graph of level(nodes=R, edges=H)
     plan:  graph of rooms
 }
-rule r(symmetry=all) { plan { ?a -- ?b } => a.rooms = Inn }
+rule r<symmetry=all> { plan { ?a -- ?b } => a.rooms = Inn }
 sequence main { resize(2, 2) everywhere r }

@@ -1,0 +1,12 @@
+// E196: check 67 - a generic body names a value of its type variable.
+// @expect error
+// @expect stderr-contains 'F' is not a value of type variable 'T'
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?g: grid of ?T) { g[.] => g[F] }
+sequence main { resize(1, 1) }

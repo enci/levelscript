@@ -13,7 +13,7 @@ tag t { a, b, c }
 layers { g: grid of t }
 
 rule seed   { g[.] => g[a] }
-rule spread(rotation=all) { g[a b] => g[a a] }
+rule spread<rotation=all> { g[a b] => g[a a] }
 rule recolor {
     ordered
     g[a] => g[b]

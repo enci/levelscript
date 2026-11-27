@@ -17,7 +17,7 @@ rule split { all
     regions[.] where[(x < band)] => regions[1]
     regions[.] where[(x >= band)] => regions[2]
 }
-rule wall_between(symmetry=horizontal) {
+rule wall_between<symmetry=horizontal> {
     regions[?a ?b]
     when (a != b)
     =>

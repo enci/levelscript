@@ -1,0 +1,12 @@
+// E189: check 63 - a grid parameter named like a node attribute.
+// @expect error
+// @expect stderr-contains parameter 'size' is named like the node attribute 'size'
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?size: grid of number) { size[.] => size[1] }
+sequence main { resize(1, 1) }

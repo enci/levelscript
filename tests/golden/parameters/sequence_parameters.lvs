@@ -1,0 +1,26 @@
+// @seed=11
+// Section 5.14: a sequence's parameters read by its counts, guards,
+// operation arguments, and inline rules, and forwarded to the rules it
+// calls; the entry's parameters take their defaults.
+// @expect run-ok
+// @expect grid cells count(30) == 3
+
+tag geo { F, W }
+layers {
+    level: grid of geo
+    cells: grid of number
+}
+
+rule put(?v: number) { cells[.] level[F] => cells[v] }
+
+sequence fill(?k: number = 2, ?with: geo = F) {
+    everywhere { level[.] => level[with] }
+    scatter(k) put(k * 10)          when (k > 0)
+}
+
+sequence main(?w: number = 5, ?h: number = w - 3) {
+    resize(w, h)
+    once fill(3)
+    once fill
+    once fill(k=0, with=W)
+}

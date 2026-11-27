@@ -1,0 +1,11 @@
+// E185: an inline rule's attributes in parentheses (section 5.6).
+// @expect error
+// @expect stderr-contains written in angle brackets since 0.18: <symmetry=all>
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+sequence main { resize(1, 1) everywhere (symmetry=all) { level[.] => level[F] } }

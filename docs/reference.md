@@ -142,7 +142,7 @@ Split the grid into rectangular rooms (binary space partitioning), writing each 
 All arguments are named. `bsp` only computes the rectangles; draw walls, carve rooms and place doors with rules. A rule that compares neighbouring ids finds the borders:
 
 ```ls
-rule border(rotation=all) {
+rule border<rotation=all> {
     zones[?a *]
     where[* (zones != a)]
     =>
@@ -381,7 +381,7 @@ The result is `0` when `n` is itself in the target. When no node of the target c
 
 ```ls
 // Open a wall between rooms that are not already directly connected.
-rule open_if_unconnected(rotation=all) {
+rule open_if_unconnected<rotation=all> {
     level[floor wall floor]
     map[?a * ?b]
     when (distance(a, b) > 1)
@@ -574,7 +574,7 @@ Declare a rewrite: a pattern to find, `=>`, and what to write there.
 The match side lists one pattern per layer; all must match at the same place. The write side writes into one or more layers. `*` matches anything and, on the write side, leaves the cell as it is. `.` is empty.
 
 ```ls
-rule walk(rotation=all) {
+rule walk<rotation=all> {
     level[floor .]
     =>
     level[floor floor]
@@ -587,12 +587,12 @@ See also: sequence, any, all, ordered, where, symmetry
 
 ## symmetry (attribute: symmetry=none|horizontal|vertical|all)
 
-A rule attribute that also matches the pattern flipped: `symmetry=horizontal`, `vertical`, or `all`.
+A rule attribute that also matches the pattern flipped: `symmetry=horizontal`, `vertical`, or `all`. Attributes go in angle brackets after the rule's name (and its parameters, if any): `rule corner<symmetry=all>`, or before an inline rule's body: `everywhere <symmetry=all> { ... }`.
 
-Each flip is a separate match, so you write the pattern once instead of once per direction. Combine with `rotation` for every orientation: `(symmetry=all, rotation=all)` gives all 8.
+Each flip is a separate match, so you write the pattern once instead of once per direction. Combine with `rotation` for every orientation: `<symmetry=all, rotation=all>` gives all 8.
 
 ```ls
-rule corner(symmetry=all) {
+rule corner<symmetry=all> {
     level[wall wall
           wall .   ]
     =>
@@ -610,7 +610,7 @@ A rule attribute that also matches the pattern rotated: `rotation=90`, `180`, `2
 `rotation=all` matches all four orientations, which is what most walking and carving rules want.
 
 ```ls
-rule walk(rotation=all) { level[floor .] => level[floor floor] }
+rule walk<rotation=all> { level[floor .] => level[floor floor] }
 ```
 
 See also: symmetry, rule
@@ -634,6 +634,32 @@ sequence main {
 ```
 
 See also: rule, once, settle, when
+
+## parameters (syntax: (?name: type = default))
+
+Give a rule or a sequence inputs, so one declaration serves several tags, grids, or tile sets.
+
+Declare them after the name with `?`, and use them by their bare name. A parameter is a `number`, a value of a tagset (`?m: ent`), or a grid (`?src: grid of geo`, `grid of number`). `grid of ?T` takes any tag grid and names its tagset `T`, so `?solid: T` is a value of whatever tagset the call's grid holds. That is how a library module works for every generator without knowing their tags or layers.
+
+Call with arguments in parentheses, positional first, then named: `once place(Exit, E)` or `once place(kind=Exit, m=E)`. A parameter with a default may be left out. Attributes go after the parameters, in angle brackets.
+
+```ls
+rule place(?kind: room, ?m: ent, ?bonus: number = 1) <rotation=all> {
+    rooms[kind] ents[.]
+    => ents[m]
+}
+rule edge_tiles(?src: grid of ?T, ?solid: T, ?into: grid of number, ?base: number = 0) {
+    src[solid !solid] => into[(base + 4) *]
+}
+sequence main {
+    once place(Exit, E)
+    everywhere edge_tiles(land, rock, tiles, 40)
+}
+```
+
+Grid arguments are names, fixed when the program compiles. Value arguments are evaluated once each time the statement runs, like a count, so `random` in an argument draws once per application. Inside a sequence, its parameters can be read by counts, guards, operation arguments and inline rules, and passed on to the rules it calls.
+
+See also: rule, sequence, params, grid
 
 ## params
 
@@ -681,7 +707,7 @@ A guard: only run when a condition holds. Follows a statement, or the match side
 ```ls
 everywhere place_bosses  when (difficulty > 3)
 
-rule wall_between(rotation=all) {
+rule wall_between<rotation=all> {
     regions[?a ?b]
     when (a != b)
     =>

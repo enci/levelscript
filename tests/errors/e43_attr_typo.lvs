@@ -3,7 +3,7 @@
 // @expect stderr-contains unknown rule attribute 'symetry'
 tag t { a }
 layers { g: grid of t }
-rule r(symetry=all) {
+rule r<symetry=all> {
     g[.]
     =>
     g[a]

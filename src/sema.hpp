@@ -69,6 +69,7 @@ enum class ce_kind {
     is_empty, is_not_empty,   // ref = grid id; val = 1 when a number grid
     has,           // ref = tag grid id, val = mask: the cell overlaps it (a bare-tag pred)
     var_read,      // ref = the pair's variable slot; a node variable reads its node id
+    arg_read,      // ref = a value parameter's slot in the current call frame (section 5.14)
     // node attributes `n.degree`, `n.size`, `n.value`: ref = graph id, a = the node
     degree_, size_, value_,
     // `map.size` at a cell: the attribute (val: 0 degree, 1 size, 2 value) of
@@ -126,7 +127,10 @@ struct compiled_expr {
 struct compiled_cell {
     enum class kind { wildcard, value, expr, variable } what{kind::value};
     int64_t val{0};    // kind::value — mask (tag grid) or number
-    int     expr{-1};  // kind::expr — arena index (matches/writes computed)
+    int     expr{-1};  // kind::expr — arena index (matches/writes computed);
+                       // kind::value on the match side — a bare cell holding a
+                       // parameter: a pure expression of the call's arguments,
+                       // tested in phase 1 like a literal (-1 = the literal `val`)
     int     var{-1};   // kind::variable — the pair's variable slot:
                        // binds on the match side, writes its value on the write side
     bool    ne{false}; // kind::value in a number grid: matches any value but `val`
@@ -137,7 +141,7 @@ struct compiled_cell {
 struct match_probe {
     int     r{0}, c{0};
     int64_t val{0};    // bare: the value to test against
-    int     expr{-1};  // computed: arena index
+    int     expr{-1};  // computed: arena index; bare: a parameter cell's value, or -1
 };
 
 struct compiled_pattern {
@@ -269,6 +273,15 @@ struct compiled_op {
 
 // ── program ───────────────────────────────────────────────────────────────────
 
+// One value argument of a call (section 5.14): `expr` evaluated into `slot`
+// of the new frame. `callee`: a default, which reads the new frame's earlier
+// slots; else an argument, which reads the caller's frame.
+struct arg_eval {
+    int  slot{0};
+    int  expr{-1};
+    bool callee{false};
+};
+
 struct compiled_stmt {
     enum class kind { op_call, apply } what{kind::apply};
     source_loc  loc;
@@ -277,16 +290,29 @@ struct compiled_stmt {
     int         count{-1};        // count expr arena index; -1 = none: once = 1,
                                   // everywhere = all, grow/settle = fixpoint
     bool        percent{false};   // scatter(P%): the count is P
-    int         rule_id{-1};   // apply over a rule
-    int         seq_id{-1};    // apply over a sequence: once or settle
+    int         rule_id{-1};   // apply over a rule (an instance, for grid parameters)
+    int         seq_id{-1};    // apply over a sequence: once or settle (its declaration)
+    int         seq_inst{-1};  // the instance of `seq_id` it applies; -1 = sequences[seq_id]
     int         guard{-1};   // `when` expr arena index; -1 = unguarded
+    // A call to a named rule or sequence opens a frame of `nslots` value
+    // parameters, filled from `args` in order after the count; an inline
+    // rule reads its sequence's frame (new_frame false).
+    bool                  new_frame{false};
+    int                   nslots{0};
+    std::vector<arg_eval> args;
 };
 
 // A named statement list, applied by name like a rule; one run of
 // the body is an iteration.
 struct compiled_sequence {
     std::string                name;
+    source_loc                 loc;   // its declaration, for warnings
     std::vector<compiled_stmt> stmts;
+    // As an entry: its parameters' defaults, in signature order (section
+    // 5.14). A parameter without a default makes it an invalid entry.
+    int                        nslots{0};
+    std::vector<arg_eval>      entry_args;
+    std::string                entry_error;   // "" = a valid entry
 };
 
 struct compiled_layer {
@@ -310,6 +336,7 @@ struct compiled_selector {
     int     grid{-1};
     int64_t val{0};     // a mask (tag grid) or a number
     bool    ne{false};  // number grid: matches any value but `val` (`!.`)
+    int     expr{-1};   // a cell holding a parameter: its value, evaluated per read; -1 = `val`
 };
 
 struct compiled {
@@ -330,6 +357,9 @@ struct compiled {
     std::vector<compiled_selector>        selectors;
     std::vector<compiled_rule>            rules;
     std::vector<compiled_sequence>        sequences;   // canonical order = API ids
+    // instances of sequences with grid parameters, one per grid binding a
+    // call makes (section 5.14); a statement names one with `seq_inst`
+    std::vector<compiled_sequence>        seq_instances;
     std::vector<std::string>              modules;     // canonical names, canonical order
     std::vector<std::string>              module_labels;   // by module id: names in diagnostics
     std::vector<compiled_expr>            exprs;   // the expression arena

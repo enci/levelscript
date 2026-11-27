@@ -22,7 +22,7 @@ rule spring {
     level[water]
 }
 
-rule flow(rotation=all) {
+rule flow<rotation=all> {
     level[water .]
     =>
     level[* water]

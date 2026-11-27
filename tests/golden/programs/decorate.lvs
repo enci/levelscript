@@ -17,7 +17,7 @@ rule plant {
     algo[S]
 }
 
-rule spread(rotation=all) {
+rule spread<rotation=all> {
     algo[S .]
     =>
     algo[* F]

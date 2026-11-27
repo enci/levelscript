@@ -569,7 +569,7 @@ struct parser {
         return true;
     }
 
-    // ── rule attributes: (symmetry=…, rotation=…) ────────────────────────────
+    // ── rule attributes: <symmetry=…, rotation=…> ────────────────────────────
 
     void parse_rotation_value(rule_decl& r) {
         if (accept_word("none")) return;
@@ -603,7 +603,9 @@ struct parser {
             eat();
     }
 
-    void parse_rule_attrs(rule_decl& r) {
+    // After the group's opener: '>' closes it, or ')' for the parenthesized
+    // form written before 0.18, which is reported and parsed for recovery.
+    void parse_rule_attrs(rule_decl& r, token_type closer = token_type::gt) {
         do {
             if (accept_word("symmetry")) {
                 r.symmetry_given = true;
@@ -627,7 +629,96 @@ struct parser {
                 if (accept(token_type::equals)) skip_attr_value();
             }
         } while (accept(token_type::comma));
-        expect(token_type::rparen, "')'");
+        expect(closer, closer == token_type::gt ? "'>' closing the attributes" : "')'");
+    }
+
+    // `(` IDENT `=` - rule attributes in the parenthesized form written
+    // before 0.18; never a count, a signature, or arguments
+    bool at_old_attrs() const {
+        return at(token_type::lparen) && peek(1).is(token_type::ident) &&
+               peek(2).is(token_type::equals) &&
+               (peek(1).text == "rotation" || peek(1).text == "symmetry");
+    }
+    // Report the parenthesized attributes at '(' with their `< >` form, then
+    // parse them, so the rest of the rule is still checked.
+    void parse_old_attrs(rule_decl& r) {
+        std::string inner;
+        int depth = 0;
+        for (int off = 1;; ++off) {
+            token const& t = peek(off);
+            if (t.is(token_type::end)) break;
+            if (t.is(token_type::lbrace)) ++depth;
+            if (t.is(token_type::rbrace)) --depth;
+            if (t.is(token_type::rparen) && depth == 0) break;
+            if (!inner.empty() && !t.is(token_type::comma) && !t.is(token_type::equals) &&
+                !peek(off - 1).is(token_type::equals) && !peek(off - 1).is(token_type::lbrace) &&
+                !t.is(token_type::rbrace))
+                inner += " ";
+            if (t.is(token_type::comma)) inner += ",";
+            else inner += t.text;
+        }
+        error_at(peek(), "rule attributes are written in angle brackets since 0.18: <" +
+                 inner + ">");
+        eat();   // '('
+        parse_rule_attrs(r, token_type::rparen);
+    }
+
+    // ── signatures: ( ?name: type (= default)?, ... ) ────────────────────────
+
+    // param_type ::= 'number' | IDENT | 'grid' 'of' ('number' | IDENT | VARIABLE)
+    bool parse_param_type(param_type& t) {
+        t.loc = loc();
+        closing closer{*this, t.loc};
+        if (accept(token_type::kw_number)) { t.is_number = true; return true; }
+        if (accept(token_type::kw_grid)) {
+            t.is_grid = true;
+            if (!expect(token_type::kw_of, "'of' after 'grid'")) return false;
+            if (accept(token_type::kw_number)) { t.is_number = true; return true; }
+            if (accept(token_type::variable)) {
+                t.tag = toks[pos - 1].text.substr(1);
+                t.declares = true;
+                return true;
+            }
+            if (!expect(token_type::ident, "a tagset, a type variable '?T', or 'number'"))
+                return false;
+            t.tag = toks[pos - 1].text;
+            return true;
+        }
+        if (!expect(token_type::ident, "a parameter type: 'number', a tagset, a type "
+                    "variable, or 'grid of ...'"))
+            return false;
+        t.tag = toks[pos - 1].text;
+        return true;
+    }
+
+    // After the '(': the parameters and the ')'. An empty signature parses;
+    // sema reports it (check 62).
+    void parse_signature(std::vector<sig_param>& out) {
+        while (!at(token_type::rparen) && !at_end()) {
+            sig_param p;
+            p.loc = loc();
+            if (at(token_type::ident) && !is_keyword(peek().type) &&
+                peek(1).is(token_type::colon)) {
+                error_at(peek(), "a parameter is declared with '?': ?" + peek().text);
+                eat();
+                p.name = prev_ident();
+            } else if (!expect(token_type::variable, "a parameter '?name'")) {
+                recover_to(token_type::rparen);
+                return;
+            } else {
+                p.name = bare_variable();
+            }
+            if (!expect(token_type::colon, "':' and the parameter's type") ||
+                !parse_param_type(p.type)) {
+                recover_to(token_type::rparen);
+                return;
+            }
+            if (accept(token_type::equals)) p.def = parse_expr();
+            close(p.loc);
+            out.push_back(std::move(p));
+            if (!accept(token_type::comma)) break;
+        }
+        expect(token_type::rparen, "')' closing the signature");
     }
 
     // ── match side: pattern+ ─────────────────────────────────────────────────
@@ -921,13 +1012,26 @@ struct parser {
         eat();   // 'rule'
         if (!expect(token_type::ident, "a rule name")) return;
         r.name = prev_ident();
+        if (at(token_type::lparen) && !at_old_attrs()) {   // the signature
+            r.has_signature = true;
+            r.signature_loc = loc();
+            eat();
+            parse_signature(r.params);
+            close(r.signature_loc);
+        }
         if (parse_rule_rest(r)) out.rules.push_back(std::move(r));
     }
 
     // rule_attrs? '{' rule_body '}' - shared by named and inline rules
     bool parse_rule_rest(rule_decl& r) {
         closing closer{*this, r.loc};
-        if (accept(token_type::lparen)) parse_rule_attrs(r);
+        if (accept(token_type::lt)) parse_rule_attrs(r);
+        else if (at_old_attrs()) parse_old_attrs(r);
+        if (at(token_type::lparen) && !r.name.text.empty()) {
+            error_at(peek(), "a rule's signature comes before its attributes: rule " +
+                     r.name.text + "(...) <...> { ... }");
+            recover_to(token_type::rparen);
+        }
         if (!expect(token_type::lbrace, "'{'")) return false;
 
         // Body-level combinator: `rule r { all pair pair … }` — multiple
@@ -1005,16 +1109,10 @@ struct parser {
         expect(token_type::rparen, "')'");
     }
 
-    // `(` IDENT `=` begins rule attributes, never a count
-    bool at_rule_attrs() const {
-        return at(token_type::lparen) && peek(1).is(token_type::ident) &&
-               peek(2).is(token_type::equals);
-    }
-
     // apply_stmt ::= mode target
     // mode   ::= 'once' | 'scatter' '(' scatter_count ')' | 'everywhere'
     //          | 'grow' ('(' expr ')')? | 'settle' ('(' expr ')')?
-    // target ::= IDENT | rule_attrs? '{' rule_body '}'
+    // target ::= IDENT call_args? | rule_attrs? '{' rule_body '}'
     void parse_apply(program_stmt& s) {
         token const& m = eat();
         switch (m.type) {
@@ -1026,7 +1124,7 @@ struct parser {
         }
         bool counted = s.mode == apply_mode::scatter || s.mode == apply_mode::grow ||
                        s.mode == apply_mode::settle;
-        if (at(token_type::lparen) && !at_rule_attrs()) {
+        if (at(token_type::lparen) && !at_old_attrs()) {
             if (counted) {
                 parse_count(s, s.mode == apply_mode::scatter);
             } else {
@@ -1042,7 +1140,7 @@ struct parser {
     }
 
     void parse_target(program_stmt& s) {
-        if (at(token_type::lbrace) || at_rule_attrs()) {   // an inline rule
+        if (at(token_type::lbrace) || at(token_type::lt) || at_old_attrs()) {   // an inline rule
             auto r = std::make_unique<rule_decl>();
             r->loc = loc();
             r->name.loc = r->loc;
@@ -1051,6 +1149,13 @@ struct parser {
         }
         if (expect(token_type::ident, "a rule or sequence name, or an inline rule '{ ... }'")) {
             s.rule_name = prev_ident();
+            // the call's arguments: no statement begins with '(', so a '('
+            // after the name is always its argument list
+            if (at(token_type::lparen)) {
+                s.has_args = true;
+                eat();
+                parse_args(s.args);
+            }
         }
     }
 
@@ -1058,6 +1163,12 @@ struct parser {
         s.what = program_stmt::kind::op_call;
         s.op_name = eat().text;   // IDENT
         if (!expect(token_type::lparen, "'('")) return;
+        parse_args(s.op_args);
+    }
+
+    // After the '(': positional and named arguments, then the ')'. Order and
+    // names are checked in sema.
+    void parse_args(std::vector<op_arg>& out) {
         while (!at(token_type::rparen) && !at_end()) {
             op_arg a;
             a.loc = loc();
@@ -1068,7 +1179,7 @@ struct parser {
             }
             a.value = parse_expr();
             close(a.loc);
-            s.op_args.push_back(std::move(a));
+            out.push_back(std::move(a));
             if (!accept(token_type::comma)) break;
         }
         expect(token_type::rparen, "')'");
@@ -1115,17 +1226,23 @@ struct parser {
         out.uses.push_back({l, toks[pos - 1].text});
     }
 
-    // sequence_decl ::= 'sequence' IDENT '{' statement_list '}'
+    // sequence_decl ::= 'sequence' IDENT signature? '{' statement_list '}'
     void parse_sequence(ast_file& out) {
         sequence_decl sq;
         sq.loc = loc();
         eat();   // 'sequence'
         if (!expect(token_type::ident, "a sequence name")) return;
         sq.name = prev_ident();
-        if (at(token_type::lparen)) {
-            error_at(peek(), "expected '{' after sequence name '" + sq.name.text +
-                     "'; sequences take no attributes");
-            recover_to(token_type::rparen);
+        if (at(token_type::lparen)) {   // the signature
+            sq.has_signature = true;
+            sq.signature_loc = loc();
+            eat();
+            parse_signature(sq.params);
+            close(sq.signature_loc);
+        }
+        if (at(token_type::lt)) {
+            error_at(peek(), "a sequence takes no attributes; write them on the rules it applies");
+            recover_to(token_type::gt);
         }
         if (!expect(token_type::lbrace, "'{'")) return;
         parse_statement_list(sq.stmts, sq.name.text);

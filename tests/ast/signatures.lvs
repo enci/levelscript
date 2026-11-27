@@ -1,0 +1,14 @@
+// Signatures, calls, and attribute groups (sections 5.6 and 5.14).
+rule place(?kind: room, ?m: ent, ?bonus: number = 1) <rotation=all, symmetry=horizontal> {
+    rooms[kind] => ents[m]
+}
+rule tiles(?src: grid of ?T, ?solid: T, ?into: grid of number, ?g: grid of geo = level) {
+    src[solid] => into[1]
+}
+sequence paint(?src: grid of ?T, ?solid: T) {
+    once place(Start, P)
+    scatter(3) place(kind=Exit, m=E, bonus=2 + 1)
+    everywhere tiles(src, solid, n)
+    settle <rotation=90> { src[solid] => src[solid] }
+    once paint() when (1 == 1)
+}

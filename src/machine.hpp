@@ -146,6 +146,19 @@ private:
     // A statement's count, evaluated on each visit after its guard:
     // -1 = none; below 0 acts as 0, a percentage above 100 as 100.
     int eval_count(compiled_stmt const& st);
+    // A call's frame: its value arguments, then its defaults (section 5.14),
+    // evaluated after the count. Empty when the statement opens none.
+    std::vector<long long> eval_frame(compiled_stmt const& st);
+    // The statement list a sequence application runs: an instance, or the
+    // declaration's own.
+    compiled_sequence const& applied(compiled_stmt const& st) const {
+        return st.seq_inst >= 0 ? prog_->seq_instances[(size_t)st.seq_inst]
+                                : prog_->sequences[(size_t)st.seq_id];
+    }
+    // A selector's value: its constant, or its parameter cell's.
+    int64_t selector_val(compiled_selector const& s) {
+        return s.expr >= 0 ? (int64_t)eval(s.expr, 0, 0) : s.val;
+    }
     sequence<step_event> run_leaf(compiled_stmt const& st, int top, int count);
     // A sequence application: iterations of the body until the count
     // runs out or an iteration is stable.
@@ -293,17 +306,21 @@ private:
     std::vector<graph_cache>        graphs_;   // indexed by graph id
     struct selection_cache {
         uint64_t         source_version{~0ull}, grid_version{~0ull};
+        int64_t          val{0};   // the selector's value, which a parameter cell changes
         std::vector<int> per_node;
     };
     std::vector<selection_cache>    selections_;   // indexed by selector id
     // count(s), per selector: valid while its grid keeps the version counted
-    struct count_cache { uint64_t version{~0ull}; long long count{0}; };
+    struct count_cache { uint64_t version{~0ull}; int64_t val{0}; long long count{0}; };
     std::vector<count_cache>        counts_;       // indexed by selector id
     // The stack's dimensions - kept apart from the layers so a layer-less
     // program still has a size (width/height, stability, the level).
     int                             rows_{0}, cols_{0};
     std::vector<frame>              frames_;
     std::vector<long long>          params_;   // indexed by param id
+    // The value parameters of the rule or sequence being applied, by slot;
+    // what `arg_read` reads. Frames nest with the calls that open them.
+    std::vector<long long> const*   args_{nullptr};
     std::vector<char>               param_supplied_;
     bool                            in_batch_{false};
     // The pair and anchor whose cells are being evaluated - what `var_read`

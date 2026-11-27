@@ -27,7 +27,7 @@ rule mid    { g[.] => g[floor] }
 
 // A floor cell adjacent to a wall becomes wall ('*' preserves the wall cell, so
 // the four rotated variants never conflict on it).
-rule dilate(rotation=all) { g[wall floor] => g[* wall] }
+rule dilate<rotation=all> { g[wall floor] => g[* wall] }
 
 sequence main {
     resize(6, 6)

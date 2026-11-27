@@ -1,0 +1,12 @@
+// E187: check 62 - a type that is no tagset and no type variable declared earlier.
+// @expect error
+// @expect stderr-contains unknown type 'T'
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?v: T, ?g: grid of ?T) { g[v] => g[v] }
+sequence main { resize(1, 1) }

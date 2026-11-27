@@ -1,0 +1,12 @@
+// E198: check 62 - a default that reads a later parameter.
+// @expect error
+// @expect stderr-contains parameter 'h' is declared after this default
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?w: number = h, ?h: number = 1) { n[.] => n[w] }
+sequence main { resize(1, 1) everywhere r }

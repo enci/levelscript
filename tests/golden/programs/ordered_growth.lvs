@@ -8,7 +8,7 @@ layers {
     algo: grid of algo
 }
 
-rule snake(rotation=all) { ordered
+rule snake<rotation=all> { ordered
     algo[head .] => algo[trail head]
     algo[.]      => algo[head]
 }

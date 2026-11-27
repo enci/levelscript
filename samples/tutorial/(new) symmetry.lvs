@@ -23,13 +23,13 @@ rule place_head {
     arena[head]
 }
 
-rule walk(rotation=all) {
+rule walk<rotation=all> {
     arena[head .|floor *]
     =>
     arena[floor head *]
 }
 
-rule walls(rotation=all) { all
+rule walls<rotation=all> { all
     arena[floor|head .] => arena[* wall]
     arena[
         floor|head .
@@ -43,7 +43,7 @@ rule walls(rotation=all) { all
 // A pillar in a corner of the floor. As written the pattern only finds
 // corners open to the bottom right. 'symmetry=all' adds its mirror images
 // left-right, top-bottom and both, so it finds all four kinds of corner.
-rule corner_pillar(symmetry=all) {
+rule corner_pillar<symmetry=all> {
     arena[
         wall wall  *
         wall floor floor

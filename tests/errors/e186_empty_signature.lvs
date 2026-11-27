@@ -1,0 +1,12 @@
+// E186: check 62 - an empty signature.
+// @expect error
+// @expect stderr-contains a rule without parameters is written without parentheses
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r() { level[.] => level[F] }
+sequence main { resize(1, 1) everywhere r }

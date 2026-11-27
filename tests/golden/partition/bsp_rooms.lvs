@@ -12,7 +12,7 @@ layers {
     zones: grid of number
     level: grid of geo
 }
-rule border(rotation=all) {
+rule border<rotation=all> {
     zones[?a *]
     where[* (zones != a)]
     =>

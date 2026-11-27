@@ -43,14 +43,14 @@ rule start {
 }
 
 // Pick from the floor to start carving
-rule seed(rotation=all) {
+rule seed<rotation=all> {
     algo[F F . ]  => algo[T H . ]
 }
 
 // Carve out the paths from the seed
 // symmetry=all makes sure we can turn both left and right (relative)
 // rotation=all makes sure we can match the pattern in all orientations
-rule step(rotation=all, symmetry=all) { ordered
+rule step<rotation=all, symmetry=all> { ordered
     // Carve out the paths from the seed in all directions
     // While 3:2 preferring to carve straight paths (in one rule)
     algo[
@@ -83,7 +83,7 @@ sequence carve {
     everywhere finish
 }
 
-rule walls(rotation=all) { any
+rule walls<rotation=all> { any
     algo[!W . ] => algo[* W]
     algo[
         !W * 

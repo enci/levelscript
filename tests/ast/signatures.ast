@@ -1,0 +1,45 @@
+(rule place
+  (signature
+    (param kind room)
+    (param m ent)
+    (param bonus number (default 1)))
+  (symmetry horizontal)
+  (rotation 90 180 270)
+  (pair
+    (match
+      (pattern rooms
+        (row kind)))
+    (write
+      (pattern ents
+        (row m)))))
+(rule tiles
+  (signature
+    (param src grid of ?T)
+    (param solid T)
+    (param into grid of number)
+    (param g grid of geo (default level)))
+  (pair
+    (match
+      (pattern src
+        (row solid)))
+    (write
+      (pattern into
+        (row 1)))))
+(sequence paint
+  (signature
+    (param src grid of ?T)
+    (param solid T))
+  (once place (call (arg Start) (arg P)))
+  (scatter (count 3) place (call (arg kind Exit) (arg m E) (arg bonus (+ 2 1))))
+  (everywhere tiles (call (arg src) (arg solid) (arg n)))
+  (settle
+    (rule
+      (rotation 90)
+      (pair
+        (match
+          (pattern src
+            (row solid)))
+        (write
+          (pattern src
+            (row solid))))))
+  (once paint (call) (when (== 1 1))))

@@ -24,7 +24,7 @@ layers {
 // never matches an empty cell. The guard 'when (a != b)' is checked once per
 // match, after the cells: the rule matches where two different zones meet.
 // 'rotation=90' adds the vertical version, so walls run both ways.
-rule wall_between(rotation=90) {
+rule wall_between<rotation=90> {
     zones[?a ?b]
     when (a != b)
     =>
@@ -38,7 +38,7 @@ rule wall_between(rotation=90) {
 //
 // A door is a wall cell with F on two opposite sides that lie in different
 // zones, and wall on the two other sides, so a door never opens into a corner.
-rule door(rotation=90) {
+rule door<rotation=90> {
     level[
         * W * 
         F W F 

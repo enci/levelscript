@@ -15,7 +15,7 @@ layers {
     level: grid of geometry   // @view=fill
 }
 
-rule wall_between(rotation=90) {
+rule wall_between<rotation=90> {
     zones[?a ?b]
     when (a != b)
     =>
@@ -32,7 +32,7 @@ rule fill_wall  { level[.] => level[wall] }
 // Under a step mode ('once', 'grow') every step collects the matches again
 // and takes one from the highest sub-rule that has any. So the doors start
 // out double, and turn single once the guard stops the first sub-rule.
-rule doorway(rotation=90) { ordered
+rule doorway<rotation=90> { ordered
     level[
         *     wall  *
         floor wall  floor

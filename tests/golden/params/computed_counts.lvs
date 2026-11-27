@@ -12,7 +12,7 @@ params {
 rule fill  { ground[.] => ground[dirt] }
 rule rocks { ground[dirt] => ground[rock] }
 rule start { ground[dirt] => ground[path] }
-rule walk(rotation=all) { ground[path dirt] => ground[* path] }
+rule walk<rotation=all> { ground[path dirt] => ground[* path] }
 sequence main {
     resize(12, 8)
     everywhere fill

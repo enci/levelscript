@@ -1,0 +1,12 @@
+// E188: check 63 - a parameter named like a grid.
+// @expect error
+// @expect stderr-contains parameter 'level' is named like a grid 'level'
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?level: geo) { n[.] => n[1] }
+sequence main { resize(1, 1) }

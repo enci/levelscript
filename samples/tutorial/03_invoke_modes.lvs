@@ -15,7 +15,7 @@ rule place_head {
 }
 
 // Same as in 02_params_and_patterns.lvs
-rule walk(rotation=all) {
+rule walk<rotation=all> {
     algo[head * *] => algo[floor head * ]
 }
 
@@ -24,12 +24,12 @@ rule walk(rotation=all) {
 // wall written in this pass never makes another wall match. One pass gives a
 // wall one cell thick. ('rotation=all' covers the four sides; the diagonal
 // rule below closes the corners.)
-rule wall_side(rotation=all) {
+rule wall_side<rotation=all> {
     algo[floor .] => algo[* wall]
 }
 
 // This rule is made to run after wall_side, to close the corners
-rule wall_corner(rotation=all) {
+rule wall_corner<rotation=all> {
     algo[
         floor wall 
         wall  .    ]
@@ -41,7 +41,7 @@ rule wall_corner(rotation=all) {
 
 
 // Grow moss on the north and west walls
-rule grow_moss(rotation=270) {
+rule grow_moss<rotation=270> {
 //			   ^-rotate this grid 270 deg as well
     algo[	wall
     		floor]

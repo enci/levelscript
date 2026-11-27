@@ -3,7 +3,7 @@
 // @expect stderr-contains unknown rule attribute 'colour'
 tag t { a }
 layers { g: grid of t }
-rule r(colour=red) {
+rule r<colour=red> {
     g[.]
     =>
     g[a]

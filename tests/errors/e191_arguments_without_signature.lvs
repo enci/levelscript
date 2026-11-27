@@ -1,0 +1,12 @@
+// E191: check 64 - arguments to a rule without parameters.
+// @expect error
+// @expect stderr-contains rule 'r' takes no arguments: it has no parameters
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r { level[.] => level[F] }
+sequence main { resize(1, 1) everywhere r(F) }

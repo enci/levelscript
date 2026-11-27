@@ -106,6 +106,8 @@ long long machine::eval(int idx, int x, int y) {
     }
     case ce_kind::var_read:
         return cur_pair_ ? var_value(*cur_pair_, e.ref, anchor_row_, anchor_col_) : 0;
+    case ce_kind::arg_read:
+        return args_ && e.ref >= 0 && e.ref < (int)args_->size() ? (*args_)[(size_t)e.ref] : 0;
     case ce_kind::is_empty:
     case ce_kind::is_not_empty: {
         bool empty = true;
@@ -184,9 +186,12 @@ std::vector<int> const& machine::selection(int id, int sel, per_node what) {
     auto const& s = prog_->selectors[(size_t)sel];
     grid_state const& src = grids_[(size_t)prog_->graphs[(size_t)id].source];
     grid_state const& sg  = grids_[(size_t)s.grid];
-    if (c.source_version == src.version && c.grid_version == sg.version) return c.per_node;
+    int64_t val = selector_val(s);
+    if (c.source_version == src.version && c.grid_version == sg.version && c.val == val)
+        return c.per_node;
     c.source_version = src.version;
     c.grid_version   = sg.version;
+    c.val            = val;
 
     graph_data const& g = graph(id);
     // per node: how many of its cells the selector matches; selected iff any
@@ -195,7 +200,7 @@ std::vector<int> const& machine::selection(int id, int sel, per_node what) {
         int node = g.node_of[i];
         if (node < 0) continue;
         int64_t v = sg.front[i];
-        if (sg.is_number ? (v == s.val) != s.ne : (v & s.val) != 0) ++cells[(size_t)node];
+        if (sg.is_number ? (v == val) != s.ne : (v & val) != 0) ++cells[(size_t)node];
     }
     if (what == per_node::cells) {
         c.per_node = std::move(cells);
@@ -256,9 +261,14 @@ int machine::farthest_from(int id, long long t_key, long long u_key) {
         return key >= 0 || key == every_node_key
                    ? 0 : grids_[(size_t)prog_->selectors[(size_t)~key].grid].version;
     };
+    // a selector holding a parameter may select differently on each call
+    auto param_sel = [&](long long key) {
+        return key < 0 && key != every_node_key && prog_->selectors[(size_t)~key].expr >= 0;
+    };
     auto& entry = graphs_[(size_t)id].farthest[{t_key, u_key}];
     uint64_t tv = grid_version(t_key), uv = grid_version(u_key);
-    if (entry.t_version == tv && entry.u_version == uv) return entry.max;
+    if (param_sel(t_key) || param_sel(u_key)) tv = uv = ~0ull;   // never cached
+    else if (entry.t_version == tv && entry.u_version == uv) return entry.max;
     std::vector<int> dist = t_key >= 0 ? distances_to(id, (int)t_key)
                                        : selection(id, (int)~t_key, per_node::distance);
     std::vector<char> in_u((size_t)g.node_count(), 0);
@@ -390,11 +400,12 @@ long long machine::eval_count(int sel) {
     auto const& s = prog_->selectors[(size_t)sel];
     grid_state const& g = grids_[(size_t)s.grid];
     auto& c = counts_[(size_t)sel];
-    if (c.version == g.version) return c.count;
+    int64_t val = selector_val(s);
+    if (c.version == g.version && c.val == val) return c.count;
     long long n = 0;
     for (int64_t v : g.front)
-        n += g.is_number ? (v == s.val) != s.ne : (v & s.val) != 0;
-    c = {g.version, n};
+        n += g.is_number ? (v == val) != s.ne : (v & val) != 0;
+    c = {g.version, val, n};
     return n;
 }
 
@@ -418,9 +429,20 @@ long long machine::eval_count(int sel) {
 // stability check. Its body statements are frame 0 of the statement stack.
 sequence<step_event> machine::run() {
     if (entry_ < 0 || entry_ >= (int)prog_->sequences.size()) co_return;
+    auto const& entry = prog_->sequences[(size_t)entry_];
+    if (!entry.entry_error.empty()) {   // a parameter without a default
+        stmt_loc_ = entry.loc;
+        warn(entry.entry_error);
+        co_return;
+    }
     bind_params();   // defaults + derived, in canonical order — first draws
 
-    auto const& body = prog_->sequences[(size_t)entry_].stmts;
+    // the entry's own parameters take their defaults, right after the params
+    std::vector<long long> entry_frame((size_t)entry.nslots, 0);
+    args_ = &entry_frame;
+    for (auto const& a : entry.entry_args) entry_frame[(size_t)a.slot] = eval(a.expr, 0, 0);
+
+    auto const& body = entry.stmts;
     for (int si = 0; si < (int)body.size(); ++si) {
         auto const& st = body[(size_t)si];
         frames_.assign(1, frame{si, 0, 1});
@@ -434,16 +456,33 @@ sequence<step_event> machine::run() {
             continue;
         }
         int count = eval_count(st);
+        std::vector<long long> frame = eval_frame(st);
         co_yield begin_event(si);
+        if (st.new_frame) args_ = &frame;
         if (seq) {
             auto sub = run_sequence(st, si, count);
             while (sub.next()) co_yield sub.value();
+            args_ = &entry_frame;
             continue;
         }
         auto sub = run_leaf(st, si, count);
         while (sub.next()) co_yield sub.value();
+        args_ = &entry_frame;
         co_yield step_event{step_event::kind::statement, si};
     }
+}
+
+std::vector<long long> machine::eval_frame(compiled_stmt const& st) {
+    std::vector<long long> frame;
+    if (!st.new_frame) return frame;
+    frame.assign((size_t)st.nslots, 0);
+    auto const* caller = args_;
+    for (auto const& a : st.args) {
+        args_ = a.callee ? &frame : caller;   // a default reads the slots before it
+        frame[(size_t)a.slot] = eval(a.expr, 0, 0);
+    }
+    args_ = caller;
+    return frame;
 }
 
 int machine::eval_count(compiled_stmt const& st) {
@@ -526,7 +565,8 @@ sequence<step_event> machine::run_leaf(compiled_stmt const& st, int top, int cou
 // stable one; `settle` = until one is stable. Body statements run exactly as in
 // the program; the frames record where each step happened.
 sequence<step_event> machine::run_sequence(compiled_stmt const& st, int top, int count) {
-    auto const& body = prog_->sequences[st.seq_id].stmts;
+    auto const& body = applied(st).stmts;
+    auto const* mine = args_;   // this application's frame, which its body reads
     int cap = st.mode == apply_mode::once ? 1 : count;   // -1 = fixpoint
     size_t depth = frames_.size();
     for (int it = 0; cap < 0 || it < cap; ++it) {
@@ -543,14 +583,18 @@ sequence<step_event> machine::run_sequence(compiled_stmt const& st, int top, int
                 continue;
             }
             int n = eval_count(bs);   // after the guard, once per iteration
+            std::vector<long long> frame = eval_frame(bs);   // then the arguments
             co_yield begin_event(top);
+            if (bs.new_frame) args_ = &frame;
             if (seq) {
                 auto sub = run_sequence(bs, top, n);
                 while (sub.next()) co_yield sub.value();
+                args_ = mine;
                 continue;
             }
             auto sub = run_leaf(bs, top, n);
             while (sub.next()) co_yield sub.value();
+            args_ = mine;
             co_yield step_event{step_event::kind::statement, top};
         }
         frames_.resize(depth);
@@ -1500,14 +1544,19 @@ bool machine::match_at(compiled_pair const& pair, int row, int col) {
         if (pat.grid_id < 0) return false;
         grid_state const& g = grids_[pat.grid_id];
         if (row + pat.rows > g.rows || col + pat.cols > g.cols) return false;
+        // a bare cell holding a parameter is a pure expression of the
+        // call's arguments: it draws nothing, so it is tested here too
+        auto want = [&](match_probe const& p) -> int64_t {
+            return p.expr >= 0 ? (int64_t)eval(p.expr, col + p.c, row + p.r) : p.val;
+        };
         if (pat.is_number) {
             for (auto const& p : pat.bare)   // by value
-                if (g.get(row + p.r, col + p.c) != p.val) return false;
+                if (g.get(row + p.r, col + p.c) != want(p)) return false;
             for (auto const& p : pat.bare_ne)   // `!.`: any stored number
                 if (g.get(row + p.r, col + p.c) == p.val) return false;
         } else {
             for (auto const& p : pat.bare)   // mask overlap
-                if ((g.get(row + p.r, col + p.c) & p.val) == 0) return false;
+                if ((g.get(row + p.r, col + p.c) & want(p)) == 0) return false;
         }
     }
     // Binding cells: each site is non-empty (in a graph pattern: a node

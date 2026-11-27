@@ -27,7 +27,7 @@ const cases = [
     [decls + '\nru▮', { kind: 'top' }],
     ['tag ▮', { kind: 'none' }],                         // declaring a name
     ['rule ▮', { kind: 'none' }],
-    ['rule r(symmetry=all) ▮', { kind: 'none' }],
+    ['rule r<symmetry=all> ▮', { kind: 'none' }],
     ['// a comment ▮', { kind: 'none' }],
     ['rule r { g[F] // note ▮', { kind: 'none' }],
 
@@ -53,11 +53,15 @@ const cases = [
     ['params { p: number = 2\n▮', { kind: 'none' }],
 
     // rules
-    ['rule r(▮', { kind: 'ruleAttr' }],
-    ['rule r(symmetry=all, ▮', { kind: 'ruleAttr' }],
-    ['rule r(symmetry=▮', { kind: 'attrValue', attr: 'symmetry' }],
-    ['rule r(rotation=▮', { kind: 'attrValue', attr: 'rotation' }],
-    ['rule r(rotation={▮', { kind: 'none' }],
+    ['rule r<▮', { kind: 'ruleAttr' }],
+    ['rule r<symmetry=all, ▮', { kind: 'ruleAttr' }],
+    ['rule r<symmetry=▮', { kind: 'attrValue', attr: 'symmetry' }],
+    ['rule r<rotation=▮', { kind: 'attrValue', attr: 'rotation' }],
+    ['rule r<rotation={▮', { kind: 'none' }],
+    ['rule r(?k: room) <▮', { kind: 'ruleAttr' }],
+    ['rule r(▮', { kind: 'none' }],                     // a signature declares names
+    ['rule r<rotation=all> { g[F] => ▮', { kind: 'ruleBody', start: false, guard: false }],
+    ['rule r { g[F] when (x < ▮', { kind: 'expr', grids: false, pos: false, nodes: true, globals: true }],
     ['rule r {\n    ▮', { kind: 'ruleBody', start: true, guard: false }],
     ['rule r { g[F] => ▮', { kind: 'ruleBody', start: false, guard: false }],
     ['rule r { any\n    g[F] => g[W]\n    ▮', { kind: 'ruleBody', start: false, guard: false }],
@@ -142,9 +146,11 @@ const cases = [
     // inline rules
     ['sequence main {\n    everywhere {▮', { kind: 'ruleBody', start: true, guard: false }],
     ['sequence main {\n    everywhere { g[F] => ▮', { kind: 'ruleBody', start: false, guard: false }],
-    ['sequence main {\n    once (▮', { kind: 'ruleAttr' }],
-    ['sequence main {\n    once (symmetry=▮', { kind: 'attrValue', attr: 'symmetry' }],
-    ['sequence main {\n    scatter(3) (rotation=all) {▮', { kind: 'ruleBody', start: true, guard: false }],
+    ['sequence main {\n    once <▮', { kind: 'ruleAttr' }],
+    ['sequence main {\n    once <symmetry=▮', { kind: 'attrValue', attr: 'symmetry' }],
+    ['sequence main {\n    once place(▮', { kind: 'expr', grids: false, pos: false, nodes: false, globals: true }],
+    ['sequence main {\n    once place(exit, E)\n    ▮', { kind: 'statement', guard: true }],
+    ['sequence main {\n    scatter(3) <rotation=all> {▮', { kind: 'ruleBody', start: true, guard: false }],
     ['sequence main {\n    settle { g[F] => g[W] }\n    ▮', { kind: 'statement', guard: true }],
     ['sequence main {\n    settle(k - ▮', { kind: 'expr', grids: false, pos: false, nodes: false, globals: true }],
     ['sequence main {\n    mirror(▮', { kind: 'opArg', op: 'mirror', index: 0, used: [] }],

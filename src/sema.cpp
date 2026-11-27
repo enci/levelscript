@@ -3,7 +3,9 @@
 #include "modules.hpp"
 #include <algorithm>
 #include <cassert>
+#include <map>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -51,7 +53,7 @@ void index_probes(compiled_pattern& p) {
         for (int c = 0; c < p.cols; ++c) {
             auto const& cell = p.at(r, c);
             if (cell.what == compiled_cell::kind::value && !p.is_where)
-                (cell.ne ? p.bare_ne : p.bare).push_back({r, c, cell.val, -1});
+                (cell.ne ? p.bare_ne : p.bare).push_back({r, c, cell.val, cell.expr});
             else if (cell.expr >= 0)
                 p.computed.push_back({r, c, 0, cell.expr});
         }
@@ -294,11 +296,110 @@ struct analyzer {
     // its graph block, and its writes are graph writes.
     bool graph_pair_{false};
 
+    // ── parameters (section 5.14) ────────────────────────────────────────────
+
+    // One parameter of a rule's or sequence's signature, resolved.
+    struct sig_param {
+        std::string name;
+        source_loc  loc;
+        enum class kind { num, tag, grid } k{kind::num};
+        bool        grid_number{false};   // `grid of number`
+        int         tag{-1};              // a named tagset: the value's, or the grid's
+        int         tvar{-1};             // a type variable: the value's tagset, or the grid's
+        int         slot{-1};             // a value parameter's slot in the call frame
+        expr const* def{nullptr};         // a value default
+        int         def_grid{-1};         // a grid default
+        bool        has_def{false};
+        bool        written{false};       // occurs in a write position (check 66)
+        bool        in_union{false};      // ... inside a bare write-side union
+    };
+    struct signature {
+        bool                     present{false};   // written, even empty
+        std::vector<sig_param>   params;
+        std::vector<std::string> tvars;
+        int                      nslots{0};
+        bool                     has_grids{false};
+        bool                     failed{false};    // its body failed its check
+        int index(std::string const& n) const { return index_of(params, n, &sig_param::name); }
+    };
+    std::vector<signature> rule_sigs_{}, seq_sigs_{};   // aligned with ast.rules / ast.sequences
+
+    // What a body's parameters are bound to while it compiles: a grid per
+    // grid parameter and a tagset per type variable, fixed at compile time.
+    // Value parameters read the call frame at run time.
+    struct binding {
+        signature*       sig{nullptr};
+        std::vector<int> grids;    // by parameter; -1 for a value parameter
+        std::vector<int> tags;     // by type variable
+        int              limit{-1};   // a default reads only the parameters before it
+        std::vector<int> key(int decl) const {
+            std::vector<int> k{decl};
+            k.insert(k.end(), grids.begin(), grids.end());
+            k.push_back(-9);
+            k.insert(k.end(), tags.begin(), tags.end());
+            return k;
+        }
+    };
+    binding* env_{nullptr};
+    // A generic pass checks a body against placeholder grids and tagsets
+    // (section 5.14); its calls are checked, not instantiated, and what it
+    // compiles is rolled back.
+    bool generic_{false};
+    // Compiling an instance for a call: its errors are reported at the call.
+    struct instance_ctx { source_loc call; std::string what; };
+    instance_ctx const* inst_{nullptr};
+    // A call's tag argument: a name of the parameter's tagset wins over
+    // every other resolution (section 5.14).
+    bool tag_first_{false};
+    std::map<std::vector<int>, int> rule_instances_{}, seq_instances_{};
+    std::set<std::vector<int>>      seq_in_progress_{};
+    // Placeholder tagsets and grids of a generic pass sit beyond these.
+    int real_tags_{0}, real_layers_{0};
+    // Diagnostics already reported: a body compiled for several grid
+    // bindings reports each of its problems once.
+    std::set<std::string> emitted_{};
+
+    // The parameter `name` of the body being compiled: its index, -1 = none,
+    // -2 = one a default may not read yet.
+    int env_param(std::string const& name) const {
+        if (!env_ || !env_->sig) return -1;
+        int i = env_->sig->index(name);
+        if (i >= 0 && env_->limit >= 0 && i >= env_->limit) return -2;
+        return i;
+    }
+    sig_param* env_value(std::string const& name) const {
+        int i = env_param(name);
+        if (i < 0) return nullptr;
+        auto& p = env_->sig->params[(size_t)i];
+        return p.k == sig_param::kind::grid ? nullptr : &p;
+    }
+    // The tagset a value parameter holds under the current binding.
+    int value_tag(sig_param const& p, binding const& b) const {
+        return p.tvar >= 0 ? b.tags[(size_t)p.tvar] : p.tag;
+    }
+    bool is_grid_param(std::string const& name) const {
+        int i = env_param(name);
+        return i >= 0 && env_->sig->params[(size_t)i].k == sig_param::kind::grid;
+    }
+    // A grid as written: a grid parameter's bound grid, or a declared grid.
+    int grid_named(std::string const& name) const {
+        int i = env_param(name);
+        if (i >= 0 && env_->sig->params[(size_t)i].k == sig_param::kind::grid)
+            return env_->grids[(size_t)i];
+        int id = out.layer_id(name);
+        return id >= real_layers_ && real_layers_ > 0 ? -1 : id;
+    }
+    void require_visible_grid(source_loc at, std::string const& name, int id) {
+        if (id >= 0 && !is_grid_param(name)) require_visible(at, "grid", name, layer_mod[(size_t)id]);
+    }
+    bool is_type_var(int tag) const { return real_tags_ > 0 && tag >= real_tags_; }
+
     static int  node_type(int graph) { return -2 - graph; }
     static bool is_node_type(int type) { return type <= -2; }
 
     std::string type_name(int type) const {
         if (is_node_type(type)) return "node of graph '" + out.graphs[(size_t)(-2 - type)].name + "'";
+        if (type >= 0 && is_type_var(type)) return "type variable '" + out.tag_names[(size_t)type] + "'";
         return type < 0 ? "number" : "tagset '" + out.tag_names[(size_t)type] + "'";
     }
     static val_type value_type(int type) {
@@ -337,6 +438,7 @@ struct analyzer {
         std::string what = is_keyword_text(name)                ? "the reserved keyword"
                          : is_reserved_ident(name)              ? "the reserved identifier"
                          : out.param_id(name) >= 0              ? "a param"
+                         : env_param(name) >= 0                 ? "a parameter"
                          : out.layer_id(name) >= 0              ? "a grid"
                          : out.graph_id(name) >= 0              ? "a graph"
                          : !tagsets_declaring(name, loc.mod).empty() ? "a tag value"
@@ -348,7 +450,21 @@ struct analyzer {
 
     std::string const& label(source_loc loc) const { return mods.names[(size_t)loc.mod]; }
     void error(source_loc loc, std::string msg) {
+        if (inst_) {   // an instance's own problem: the call's grids cause it
+            msg += " - in " + inst_->what + " with the grids this call passes";
+            loc = inst_->call;
+        }
+        if (!first_time(true, loc, msg)) return;
         diags.error(label(loc), loc.line, loc.col, loc.end_line, loc.end_col, std::move(msg));
+    }
+    bool first_time(bool err, source_loc const& loc, std::string const& msg) {
+        return emitted_.insert(std::to_string(err) + ":" + std::to_string(loc.mod) + ":" +
+                               std::to_string(loc.line) + ":" + std::to_string(loc.col) + ":" +
+                               msg).second;
+    }
+    int error_count() const {
+        return (int)std::count_if(diags.all.begin(), diags.all.end(),
+                                  [](diagnostic const& d) { return d.is_error; });
     }
     // A word or number outside its table: "invalid <what> '<got>'; allowed: ...".
     template <class Table>
@@ -357,6 +473,7 @@ struct analyzer {
               allowed_keys(table));
     }
     void warning(source_loc loc, std::string msg) {
+        if (!first_time(false, loc, msg)) return;
         diags.warning(label(loc), loc.line, loc.col, loc.end_line, loc.end_col, std::move(msg));
     }
 
@@ -408,7 +525,8 @@ struct analyzer {
     int tagset_of(int idx) const {
         auto const& e = out.exprs[(size_t)idx];
         switch (e.kind) {
-        case ce_kind::mask_lit: {
+        case ce_kind::mask_lit:
+        case ce_kind::arg_read: {
             auto it = lit_tag_.find(idx);
             return it == lit_tag_.end() ? -1 : it->second;
         }
@@ -459,7 +577,7 @@ struct analyzer {
         auto const& ce = out.exprs[(size_t)a];
         if (ce.kind == ce_kind::mask_lit) {   // fold a constant
             int64_t m = tag_universe(tag) & ~ce.val;
-            if (m == 0) error(e.loc, "this complement selects nothing");
+            if (m == 0 && !is_type_var(tag)) error(e.loc, "this complement selects nothing");
             return tag_lit(m, tag);
         }
         int c = add_expr({ce_kind::compl_, tag_universe(tag), -1, a, -1, -1});
@@ -546,11 +664,32 @@ struct analyzer {
     // or named mask of the one tagset that declares it.
     int compile_ident(expr const& e, int ctx_tag, val_type& t) {
         auto const& name = e.ident;
+        // a call's tag argument: the parameter's tagset first (section 5.14)
+        if (tag_first_ && ctx_tag >= 0 && out.mask_of(ctx_tag, name) != 0) {
+            t = val_type::mask;
+            return name_lit(e, ctx_tag);
+        }
         // a variable bound by the enclosing pair; check 60 keeps it from
         // shadowing anything below
         if (int s = vars_ ? vars_->bound(name) : -1; s >= 0) {
             t = value_type(vars_->vars[(size_t)s].type);
             return add_expr({ce_kind::var_read, 0, s, -1, -1, -1});
+        }
+        // a value parameter of the enclosing rule or sequence; a grid
+        // parameter reads as the grid it is bound to, below
+        if (int i = env_param(name); i == -2) {
+            return poison(e.loc, "parameter '" + name + "' is declared after this default; a "
+                          "default reads only the parameters before it", t);
+        } else if (sig_param* p = env_value(name)) {
+            if (write_side_ && is_depth_ == 0) p->written = true;   // check 66
+            int c = add_expr({ce_kind::arg_read, 0, p->slot, -1, -1, -1});
+            if (p->k == sig_param::kind::num) {
+                t = val_type::num;
+            } else {
+                t = val_type::mask;
+                lit_tag_[c] = value_tag(*p, *env_);
+            }
+            return c;
         }
         if (is_reserved_ident(name)) {
             bool dim = name == "width" || name == "height";
@@ -578,9 +717,9 @@ struct analyzer {
                 return name_lit(e, ctx_tag);
             }
         }
-        int gid = out.layer_id(name);
+        int gid = grid_named(name);
         if (gid >= 0) {
-            require_visible(e.loc, "grid", name, layer_mod[(size_t)gid]);
+            require_visible_grid(e.loc, name, gid);
             if (!scope_.allow_grids)
                 return poison(e.loc, "grid '" + name + "' cannot be read here "
                               "(no cell is available at this scope)", t);
@@ -606,6 +745,11 @@ struct analyzer {
                           "tagsets " + list + "; compare it in a cell of the grid it belongs to", t);
         }
         if (vars_) {   // check 44; typed as its cell wants, so nothing cascades
+            if (ctx_tag >= 0 && is_type_var(ctx_tag)) {   // check 67
+                int c = poison(e.loc, type_var_value_message(name, ctx_tag), t);
+                t = val_type::mask;
+                return c;
+            }
             if (ctx_tag >= 0) {   // most likely a mistyped value of the cell's tagset
                 int c = poison(e.loc, "unknown tag value '" + name + "' for tagset '" +
                                out.tag_names[(size_t)ctx_tag] + "'; '" + name +
@@ -616,6 +760,13 @@ struct analyzer {
             return poison(e.loc, unbound_message(name), t);
         }
         return poison(e.loc, "unknown identifier '" + name + "' in expression", t);
+    }
+
+    // Check 67: a generic body names no value of a type variable.
+    std::string type_var_value_message(std::string const& name, int tag) const {
+        return "'" + name + "' is not a value of type variable '" + out.tag_names[(size_t)tag] +
+               "': a type variable has no named values, so a generic body takes them as "
+               "parameters, e.g. ?" + name + ": " + out.tag_names[(size_t)tag];
     }
 
     int compile_call(expr const& e, int ctx_tag, val_type& t, int hint) {
@@ -733,7 +884,7 @@ struct analyzer {
                             "attributes and regions of a node");
             int graph = -2 - type;
             if (attr < 0) {
-                if (out.layer_id(e.member) >= 0)
+                if (grid_named(e.member) >= 0)
                     return fail("the region read " + text + " is not a value; it is an operand "
                                 "of a comparison, which then holds when every cell of the "
                                 "region does, e.g. " + text + " is m");
@@ -758,7 +909,7 @@ struct analyzer {
             t = attr == 2 ? source_type(graph) : val_type::num;
             return add_expr({ce_kind::cell_attr_, attr, graph, -1, -1, -1});
         }
-        if (vars_ && out.layer_id(e.ident) < 0 && tagsets_declaring(e.ident, e.loc.mod).empty() &&
+        if (vars_ && grid_named(e.ident) < 0 && tagsets_declaring(e.ident, e.loc.mod).empty() &&
             out.param_id(e.ident) < 0 && !is_reserved_ident(e.ident))
             return fail(unbound_message(e.ident));
         return fail("'" + e.ident + "' before '.' is neither a node variable nor a graph");
@@ -769,7 +920,7 @@ struct analyzer {
         expr const& a = e.kind == expr_kind::not_ ? *e.args[0] : e;
         if (a.kind != expr_kind::attr || attribute_id(a.member) >= 0) return false;
         int s = vars_ ? vars_->bound(a.ident) : -1;
-        return s >= 0 && is_node_type(vars_->vars[(size_t)s].type) && out.layer_id(a.member) >= 0;
+        return s >= 0 && is_node_type(vars_->vars[(size_t)s].type) && grid_named(a.member) >= 0;
     }
     bool contains_region(expr const& e) const {
         if (region_operand(e)) return true;
@@ -798,8 +949,8 @@ struct analyzer {
         }
         int s = vars_->bound(a.ident);
         int graph = -2 - vars_->vars[(size_t)s].type;
-        int gid = out.layer_id(a.member);
-        require_visible(a.member_loc, "grid", a.member, layer_mod[(size_t)gid]);
+        int gid = grid_named(a.member);
+        require_visible_grid(a.member_loc, a.member, gid);
         int tag = out.layers[(size_t)gid].tag_id;
         bool number = tag < 0;
         if (complement && number)
@@ -884,12 +1035,27 @@ struct analyzer {
         return add_expr({spec.kind, sel, graph, node, target, set_node, set_sel});
     }
 
+    // Does a bare cell or selector cell `a|!b` name a value parameter?
+    bool mentions_value_param(expr const& e) const {
+        if (e.kind == expr_kind::ident) return env_value(e.ident) != nullptr;
+        if (e.kind == expr_kind::bit_or || e.kind == expr_kind::not_)
+            for (auto const& a : e.args)
+                if (mentions_value_param(*a)) return true;
+        return false;
+    }
+    // Is a compiled value of tagset `tag`, or of none in particular?
+    bool same_tagset(int expr, int tag) const {
+        if (tag < 0) return true;
+        int t = tagset_of(expr);
+        return t < 0 || t == tag;
+    }
+
     // A selector `g[m]`: its grid, and the one cell, tested like a pattern
     // cell of that grid. -1 after reporting an error.
     int compile_selector(expr const& e) {
         auto const& name = e.ident;
         compiled_selector s;
-        s.grid = out.layer_id(name);
+        s.grid = grid_named(name);
         if (s.grid < 0) {
             if (out.graph_id(name) >= 0)
                 error(e.loc, "graph '" + name + "' cannot be a selector's grid; a selector "
@@ -898,10 +1064,26 @@ struct analyzer {
                 error(e.loc, "undeclared grid '" + name + "' in a selector");
             return -1;
         }
-        require_visible(e.loc, "grid", name, layer_mod[(size_t)s.grid]);
+        require_visible_grid(e.loc, name, s.grid);
         if (e.args.empty()) return -1;   // a parse error, reported
         expr const& cell = *e.args[0];
         int tag = out.layers[(size_t)s.grid].tag_id;
+        if (mentions_value_param(cell)) {   // read per call (section 5.14)
+            bool number = tag < 0;
+            if (number && cell.kind != expr_kind::ident) {
+                error(cell.loc, "in a number grid a parameter stands alone in its cell");
+                return -1;
+            }
+            val_type t;
+            s.expr = compile_expr(cell, tag, t, number ? (int)val_type::num : (int)val_type::mask);
+            if (t != (number ? val_type::num : val_type::mask) || !same_tagset(s.expr, tag)) {
+                error(cell.loc, "a selector cell on grid '" + name + "' is a value of its " +
+                      type_name(tag) + "; this parameter holds another type");
+                return -1;
+            }
+            out.selectors.push_back(s);
+            return (int)out.selectors.size() - 1;
+        }
         bool is_int = cell.kind == expr_kind::int_lit;
         bool empty  = cell.kind == expr_kind::empty_lit;
         bool not_empty = cell.kind == expr_kind::not_ && cell.args[0]->kind == expr_kind::empty_lit;
@@ -1014,6 +1196,11 @@ struct analyzer {
             ok &= op->same_kind ? ts[i] == ts[0] && ts[0] != val_type::boolean
                                 : ts[i] == op->operand;
         if (!ok) error(e.loc, op->message);
+        else if (ts[0] == val_type::mask && c[1] >= 0 && tagset_of(c[0]) >= 0 &&
+                 tagset_of(c[1]) >= 0 && tagset_of(c[0]) != tagset_of(c[1]))   // check 14
+            error(e.loc, std::string(e.kind == expr_kind::bit_or ? "'|' joins" : "'==' / '!=' compare") +
+                  " values of one tagset; this " + (e.kind == expr_kind::bit_or ? "joins " : "compares ") +
+                  type_name(tagset_of(c[0])) + " with " + type_name(tagset_of(c[1])));
         else if (ts[0] == val_type::node && node_graph(c[0]) != node_graph(c[1]))
             error(e.loc, "'" + std::string(e.kind == expr_kind::eq ? "==" : "!=") +
                   "' compares nodes of different graphs");
@@ -1185,13 +1372,14 @@ struct analyzer {
         for (auto const& a : atoms) {
             int64_t m = a.name == "." ? tag_empty : out.mask_of(tag, a.name);
             if (m == 0) {
-                error(a.loc, "unknown tag value '" + a.name + "' " + whose);
+                if (is_type_var(tag)) error(a.loc, type_var_value_message(a.name, tag));
+                else error(a.loc, "unknown tag value '" + a.name + "' " + whose);
                 ok = false;
                 continue;
             }
             mask |= a.negate ? tag_universe(tag) & ~m : m;
         }
-        if (ok && mask == 0)
+        if (ok && mask == 0 && !is_type_var(tag))   // a type variable's values are unknown
             error(e.loc, "this mask selects nothing: no cell can match it");
         return mask;
     }
@@ -1316,12 +1504,14 @@ struct analyzer {
                 cp.grid_id = -1;
             }
         } else {
-            cp.grid_id = out.layer_id(p.grid.text);
+            cp.grid_id = grid_named(p.grid.text);
             if (cp.grid_id < 0) {
-                error(p.grid.loc, "undeclared grid '" + p.grid.text + "'");
+                error(p.grid.loc, env_value(p.grid.text)
+                      ? "'" + p.grid.text + "' is a value parameter; a pattern is headed by a grid"
+                      : "undeclared grid '" + p.grid.text + "'");
                 return cp;
             }
-            require_visible(p.grid.loc, "grid", p.grid.text, layer_mod[(size_t)cp.grid_id]);
+            require_visible_grid(p.grid.loc, p.grid.text, cp.grid_id);
             tag = out.layers[cp.grid_id].tag_id;
             cp.is_number = tag < 0;
         }
@@ -1412,7 +1602,7 @@ struct analyzer {
             error(p.node.loc, "'" + n + "' is not a variable of this rule's graph block");
             return cp;
         }
-        cp.grid_id = out.layer_id(g);
+        cp.grid_id = grid_named(g);
         if (cp.grid_id < 0) {
             error(p.grid.loc, attribute_id(g) >= 0
                   ? "'" + g + "' is a node attribute, which is read-only; a graph write names a grid"
@@ -1421,7 +1611,7 @@ struct analyzer {
                   : "undeclared grid '" + g + "'");
             return cp;
         }
-        require_visible(p.grid.loc, "grid", g, layer_mod[(size_t)cp.grid_id]);
+        require_visible_grid(p.grid.loc, g, cp.grid_id);
         int tag = out.layers[(size_t)cp.grid_id].tag_id;
         cp.is_number = tag < 0;
         cp.rows = cp.cols = 1;
@@ -1530,6 +1720,8 @@ struct analyzer {
             break;
         }
 
+        if (mentions_value_param(in)) return compile_param_cell(in, tag, is_number, is_rhs);
+
         // a bare mask: ident, '.', '!', and '|' (the parser builds nothing else)
         std::vector<mask_atom> atoms;
         mask_atoms(in, atoms);
@@ -1572,6 +1764,42 @@ struct analyzer {
                       "values, never both");
         }
         cc.val = tag_mask(in, tag, "for this grid");
+        return cc;
+    }
+
+    // A bare cell holding a value parameter (section 5.14): the value its
+    // argument evaluated to, combined with the cell's other atoms. On the match
+    // side it is tested in phase 1, like the literal it stands for; on the
+    // write side it writes what `( ... )` around it would.
+    compiled_cell compile_param_cell(expr const& in, int tag, bool is_number, bool is_rhs) {
+        compiled_cell cc;
+        if (is_number && in.kind != expr_kind::ident) {
+            error(in.loc, "in a 'number' grid a parameter stands alone in its cell");
+            return cc;
+        }
+        if (is_rhs) {
+            std::vector<mask_atom> atoms;
+            mask_atoms(in, atoms);
+            bool dot = false;
+            for (auto const& a : atoms) dot |= a.name == ".";
+            if (dot && atoms.size() > 1)   // check 47
+                error(in.loc, "'.' cannot be written in a union: a cell holds empty or "
+                      "values, never both");
+            if (atoms.size() > 1)   // check 66: such a parameter may not receive '.'
+                for (auto const& a : atoms)
+                    if (sig_param* p = env_value(a.name)) p->in_union = true;
+        }
+        write_side_ = is_rhs;
+        val_type t;
+        int e = compile_expr(in, tag, t, is_number ? (int)val_type::num : (int)val_type::mask);
+        write_side_ = false;
+        if (t != (is_number ? val_type::num : val_type::mask) || !same_tagset(e, tag)) {
+            error(in.loc, "this parameter holds a value of another type than the cells of this " +
+                  type_name(tag) + " grid");
+            return cc;
+        }
+        cc.what = is_rhs ? compiled_cell::kind::expr : compiled_cell::kind::value;
+        cc.expr = e;
         return cc;
     }
 
@@ -1666,7 +1894,7 @@ struct analyzer {
         for (auto const& p : pr.lhs) {
             if (p.is_where) continue;   // a bare variable there is an error, reported by its cell
             int type;
-            if (int gid = out.layer_id(p.grid.text); gid >= 0)
+            if (int gid = grid_named(p.grid.text); gid >= 0)
                 type = out.layers[gid].tag_id;
             else if (int graph = out.graph_id(p.grid.text); graph >= 0)
                 type = node_type(graph);   // a graph pattern binds nodes
@@ -1894,11 +2122,31 @@ struct analyzer {
         return found;
     }
 
+    // Every rule gets the slot of its declaration, so out.rules[i] is
+    // ast.rules[i]. A rule with grid parameters is checked once, generically,
+    // and its slot stays empty: calls apply its instances (section 5.14).
     void compile_rules() {
-        for (auto const& r : ast.rules) {
+        for (size_t i = 0; i < ast.rules.size(); ++i) {
+            auto const& r = ast.rules[i];
             if (index_of(out.rules, r.name, &compiled_rule::name) >= 0)
                 error(r.name.loc, "duplicate rule '" + r.name.text + "'");
-            out.rules.push_back(compile_rule(r));
+            signature& sig = rule_sigs_[i];
+            if (sig.has_grids) {
+                int before = error_count();
+                generic_pass(sig, r.loc.mod, [&] { compile_rule(r); });
+                sig.failed = error_count() > before;
+                compiled_rule slot;
+                slot.name = r.name.text;
+                out.rules.push_back(std::move(slot));
+                continue;
+            }
+            binding b = default_binding(sig);
+            binding* saved = env_;
+            env_ = sig.present ? &b : nullptr;
+            check_defaults(sig, b);
+            compiled_rule cr = compile_rule(r);
+            env_ = saved;
+            out.rules.push_back(std::move(cr));
             out.rules.back().name = r.name.text;
         }
     }
@@ -1996,8 +2244,12 @@ struct analyzer {
                     for (int c = 0; c < lp.cols && !invalidates; ++c) {
                         auto const& req = lp.at(r, c);
                         if (req.what == compiled_cell::kind::wildcard) continue;
-                        // computed matches are uncertain — never a guaranteed loop
-                        if (req.what == compiled_cell::kind::expr) { invalidates = true; break; }
+                        // computed matches are uncertain — never a guaranteed loop - and
+                        // so is a cell holding a parameter
+                        if (req.what == compiled_cell::kind::expr || req.expr >= 0) {
+                            invalidates = true;
+                            break;
+                        }
                         // A binding cell no write touches keeps its value, and so
                         // its equality with the others.
                         for (auto const* wp : writes) {
@@ -2116,13 +2368,13 @@ struct analyzer {
             error(a.loc, arg_ctx(op, pn) + " expects a grid name, got '" + arg_render(a) + "'");
             return -1;
         }
-        int id = out.layer_id(*name);
+        int id = grid_named(*name);
         if (id < 0 && out.graph_id(*name) >= 0)
             error(a.loc, arg_ctx(op, pn) + ": '" + *name + "' is a graph layer; it takes a grid");
         else if (id < 0)
             error(a.loc, arg_ctx(op, pn) + ": '" + *name + "' is not a declared grid");
         else
-            require_visible(a.loc, "grid", *name, layer_mod[(size_t)id]);
+            require_visible_grid(a.loc, *name, id);
         return id;
     }
 
@@ -2163,12 +2415,34 @@ struct analyzer {
         if (!name)
             return compile_as(*a.value, val_type::boolean, a.loc,
                               arg_ctx(op, pn) + " must be a tag value or a boolean expression");
-        auto tagsets = tagsets_declaring(*name, a.loc.mod);
+        // a value parameter of a tagset: the cells of that tagset's one layer
+        // that overlap its value (section 5.14)
+        std::vector<int> tagsets;
+        sig_param const* param = env_value(*name);
+        if (param && param->k == sig_param::kind::tag) {
+            int tag = value_tag(*param, *env_);
+            if (is_type_var(tag) || param->tvar >= 0) {
+                error(a.loc, "parameter '" + *name + "' in " + arg_ctx(op, pn) + " has a type "
+                      "variable for its type, which names no layer; write an expression over "
+                      "a grid parameter, e.g. " + pn + "=(src is " + *name + ")");
+                return -1;
+            }
+            tagsets.push_back(tag);
+        } else {
+            tagsets = tagsets_declaring(*name, a.loc.mod);
+        }
         std::vector<int> layers;
-        for (int li = 0; li < (int)out.layers.size(); ++li)
+        int n_layers = real_layers_ > 0 ? real_layers_ : (int)out.layers.size();   // no placeholders
+        for (int li = 0; li < n_layers; ++li)
             if (sees(a.loc.mod, layer_mod[(size_t)li]) &&
                 std::count(tagsets.begin(), tagsets.end(), out.layers[li].tag_id))
                 layers.push_back(li);
+        if (layers.size() == 1 && param) {
+            val_type t;
+            int arg = compile_expr(*a.value, out.layers[(size_t)layers[0]].tag_id, t);
+            int read = add_expr({ce_kind::grid_read, 0, layers[0], -1, -1, -1});
+            return add_expr({ce_kind::is_, 0, -1, read, arg, -1});
+        }
         if (layers.size() == 1) {
             int64_t m = out.mask_of(out.layers[(size_t)layers[0]].tag_id, *name);
             return add_expr({ce_kind::has, m, layers[0], -1, -1, -1});
@@ -2439,7 +2713,10 @@ struct analyzer {
             else if (k >= 0)
                 error(sq.name.loc, "duplicate sequence '" + sq.name.text + "' (first declared on line " +
                       std::to_string(ast.sequences[(size_t)k].loc.line) + ")");
-            out.sequences.push_back({sq.name.text, {}});
+            compiled_sequence cs;
+            cs.name = sq.name.text;
+            cs.loc  = sq.name.loc;
+            out.sequences.push_back(std::move(cs));
         }
     }
 
@@ -2468,23 +2745,8 @@ struct analyzer {
                     out.rules.push_back(std::move(cr));
                     cs.rule_id = (int)out.rules.size() - 1;
                 }
-                if (cs.rule_id < 0)
-                    cs.rule_id = index_of(out.rules, s.rule_name.text, &compiled_rule::name);
-                if (cs.rule_id < 0)
-                    cs.seq_id = index_of(out.sequences, s.rule_name.text, &compiled_sequence::name);
-                if (cs.rule_id < 0 && cs.seq_id < 0) {
-                    error(s.rule_name.loc, "undeclared rule or sequence '" + s.rule_name.text + "'" +
-                          did_you_mean(s.rule_name.text));
+                else if (!compile_call(s, cs))
                     continue;
-                }
-                if (s.inline_rule)
-                    ;   // declared right here
-                else if (cs.rule_id >= 0)
-                    require_visible(s.rule_name.loc, "rule", s.rule_name.text,
-                                    ast.rules[(size_t)cs.rule_id].loc.mod);
-                else
-                    require_visible(s.rule_name.loc, "sequence", s.rule_name.text,
-                                    ast.sequences[(size_t)cs.seq_id].loc.mod);
                 if (s.count) compile_count(s, cs, ctx);
                 if (cs.seq_id >= 0) {
                     // Rule-only modes on a sequence.
@@ -2509,53 +2771,530 @@ struct analyzer {
         }
     }
 
-    // A sequence may not apply itself, directly or through others.
-    void check_sequence_cycles() {
-        int n = (int)out.sequences.size();
-        std::vector<int> state(n, 0);   // 0 new, 1 on the DFS path, 2 done
-        std::vector<int> path;
+
+    // ── signatures and calls (section 5.14) ──────────────────────────────────
+
+    // Check 63: a parameter is read by its bare name, so it needs one of its own.
+    void check_param_name(std::string const& n, source_loc loc, bool grid) {
+        std::string what = is_keyword_text(n)                ? "the reserved keyword"
+                         : is_reserved_ident(n)              ? "the reserved identifier"
+                         : out.param_id(n) >= 0              ? "a param"
+                         : out.layer_id(n) >= 0              ? "a grid"
+                         : out.graph_id(n) >= 0              ? "a graph"
+                         : !tagsets_declaring(n, loc.mod).empty() ? "a tag value"
+                         : grid && attribute_id(n) >= 0      ? "the node attribute"
+                                                             : "";
+        if (!what.empty())
+            error(loc, "parameter '" + n + "' is named like " + what + " '" + n + "'; a "
+                  "parameter is read by its bare name, so it needs a name of its own");
+    }
+
+    // A signature's parameters, resolved and checked (checks 62 and 63).
+    signature make_signature(bool present, source_loc at, std::vector<ls::sig_param> const& ps,
+                             std::string const& owner, char const* kind) {
+        signature sig;
+        sig.present = present;
+        if (present && ps.empty())   // check 62
+            error(at, std::string("a ") + kind + " without parameters is written without "
+                  "parentheses: " + kind + " " + owner + " { ... }");
+        for (auto const& d : ps) {
+            sig_param p;
+            p.name = d.name.text;
+            p.loc = d.name.loc;
+            p.def = d.def.get();
+            p.has_def = d.def != nullptr;
+            if (sig.index(p.name) >= 0)
+                error(d.name.loc, "parameter '" + p.name + "' is declared twice");
+            auto const& t = d.type;
+            check_param_name(p.name, d.name.loc, t.is_grid);
+            // a tagset or a type variable declared earlier, by name
+            auto tagset = [&](std::string const& n) {
+                if (int tv = index_of(sig.tvars, n); tv >= 0) { p.tvar = tv; return; }
+                int id = out.tag_id(n);
+                if (id < 0) {
+                    error(t.loc, "unknown type '" + n + "': a parameter's type is 'number', a "
+                          "tagset, a type variable declared earlier with 'grid of ?" + n +
+                          "', or 'grid of ...'");
+                    return;
+                }
+                require_visible(t.loc, "tagset", n, tag_mod[(size_t)id]);
+                p.tag = id;
+            };
+            if (t.is_grid) {
+                p.k = sig_param::kind::grid;
+                sig.has_grids = true;
+                if (t.is_number) {
+                    p.grid_number = true;
+                } else if (t.declares) {
+                    if (index_of(sig.tvars, t.tag) >= 0)
+                        error(t.loc, "type variable '" + t.tag + "' is declared twice; after "
+                              "its declaration, write 'grid of " + t.tag + "'");
+                    else if (int id = out.tag_id(t.tag); id >= 0 && sees(t.loc.mod, tag_mod[(size_t)id]))
+                        error(t.loc, "type variable '" + t.tag + "' is named like tagset '" +
+                              t.tag + "'; give it a name of its own");
+                    sig.tvars.push_back(t.tag);
+                    p.tvar = (int)sig.tvars.size() - 1;
+                } else {
+                    tagset(t.tag);
+                }
+                if (d.def) grid_default(p, *d.def, t.declares, sig);
+            } else if (t.is_number) {
+                p.k = sig_param::kind::num;
+            } else {
+                p.k = sig_param::kind::tag;
+                tagset(t.tag);
+            }
+            if (p.k != sig_param::kind::grid) p.slot = sig.nslots++;
+            sig.params.push_back(std::move(p));
+        }
+        return sig;
+    }
+
+    // A grid parameter's default: a grid the declaring module sees, of the
+    // parameter's type; `grid of T` takes none (check 62).
+    void grid_default(sig_param& p, expr const& d, bool declares, signature const& sig) {
+        if (d.kind != expr_kind::ident) {
+            error(d.loc, "the default of grid parameter '" + p.name + "' is a grid name");
+            return;
+        }
+        if (p.tvar >= 0 && !declares) {
+            error(d.loc, "grid parameter '" + p.name + "' has type variable '" +
+                  sig.tvars[(size_t)p.tvar] + "' for its tagset, which its call binds; it takes "
+                  "no default");
+            return;
+        }
+        int g = out.layer_id(d.ident);
+        if (g < 0) {
+            error(d.loc, "'" + d.ident + "' is not a declared grid");
+            return;
+        }
+        require_visible(d.loc, "grid", d.ident, layer_mod[(size_t)g]);
+        int gtag = out.layers[(size_t)g].tag_id;
+        if (p.grid_number != (gtag < 0) || (!p.grid_number && p.tvar < 0 && gtag != p.tag)) {
+            error(d.loc, "the default of grid parameter '" + p.name + "' is not a grid of its "
+                  "type: '" + d.ident + "' holds " + type_name(gtag));
+            return;
+        }
+        p.def_grid = g;
+    }
+
+    void collect_signatures() {
+        for (auto const& r : ast.rules)
+            rule_sigs_.push_back(make_signature(r.has_signature, r.signature_loc, r.params,
+                                                r.name.text, "rule"));
+        for (auto const& sq : ast.sequences)
+            seq_sigs_.push_back(make_signature(sq.has_signature, sq.signature_loc, sq.params,
+                                               sq.name.text, "sequence"));
+    }
+
+    // The binding a signature's defaults make: every grid default, and the
+    // type variables they bind. A grid parameter without one stays -1.
+    binding default_binding(signature& sig) const {
+        binding b;
+        b.sig = &sig;
+        b.grids.assign(sig.params.size(), -1);
+        b.tags.assign(sig.tvars.size(), -1);
+        for (size_t i = 0; i < sig.params.size(); ++i) {
+            auto const& p = sig.params[i];
+            if (p.k != sig_param::kind::grid || p.def_grid < 0) continue;
+            b.grids[i] = p.def_grid;
+            if (p.tvar >= 0 && b.tags[(size_t)p.tvar] < 0)
+                b.tags[(size_t)p.tvar] = out.layers[(size_t)p.def_grid].tag_id;
+        }
+        return b;
+    }
+
+    // A value argument or default for parameter `p` of a callee bound by
+    // `callee`, read in the current scope: statement scope, a name of the
+    // parameter's tagset first, held to what a write may hold if `p` is
+    // written (check 66).
+    int compile_value(expr const& e, sig_param const& p, binding const& callee, source_loc at) {
+        bool num = p.k == sig_param::kind::num;
+        int tag = num ? -1 : value_tag(p, callee);
+        bool sw = write_side_, st = tag_first_;
+        write_side_ = p.written;
+        tag_first_ = true;
+        if (p.in_union && e.kind == expr_kind::empty_lit)
+            error(e.loc, "'.' cannot be passed to parameter '" + p.name + "': it is written in "
+                  "a union, and a cell holds empty or values, never both");
+        if (p.in_union && e.kind == expr_kind::ident)   // forwarded into a union
+            if (sig_param* q = env_value(e.ident)) q->in_union = true;
+        int c = compile_as(e, num ? val_type::num : val_type::mask, at,
+                           "parameter '" + p.name + "' takes " +
+                           (num ? std::string("a number") : "a value of " + type_name(tag)),
+                           stmt_scope, tag);
+        if (!num && !same_tagset(c, tag))
+            error(at, "parameter '" + p.name + "' takes a value of " + type_name(tag) +
+                  "; this is a value of " + type_name(tagset_of(c)));
+        write_side_ = sw;
+        tag_first_ = st;
+        return c;
+    }
+
+    // Type-check a signature's value defaults once, at the declaration.
+    void check_defaults(signature& sig, binding& b) {
+        binding* saved = env_;
+        env_ = &b;
+        for (size_t i = 0; i < sig.params.size(); ++i) {
+            auto const& p = sig.params[i];
+            if (p.k == sig_param::kind::grid || !p.def) continue;
+            b.limit = (int)i;
+            compile_value(*p.def, p, b, p.def->loc);
+        }
+        b.limit = -1;
+        env_ = saved;
+    }
+
+    // Check a body once against placeholder grids and tagsets for its grid
+    // parameters and type variables, then roll back what it compiled: its
+    // instances compile for the grids their calls pass (section 5.14).
+    template <class F>
+    void generic_pass(signature& sig, int mod, F&& body) {
+        size_t n_tags = out.tag_names.size(), n_layers = out.layers.size();
+        size_t n_exprs = out.exprs.size(), n_sel = out.selectors.size();
+        size_t n_rules = out.rules.size(), n_inst = out.seq_instances.size();
+        binding b;
+        b.sig = &sig;
+        b.grids.assign(sig.params.size(), -1);
+        b.tags.assign(sig.tvars.size(), -1);
+        for (size_t t = 0; t < sig.tvars.size(); ++t) {
+            out.tag_names.push_back(sig.tvars[t]);
+            out.tag_values.push_back({});
+            out.named_masks.push_back({});
+            tag_mod.push_back(mod);
+            b.tags[t] = (int)out.tag_names.size() - 1;
+        }
+        for (size_t i = 0; i < sig.params.size(); ++i) {
+            auto const& p = sig.params[i];
+            if (p.k != sig_param::kind::grid) continue;
+            int tag = p.grid_number ? -1 : p.tvar >= 0 ? b.tags[(size_t)p.tvar] : p.tag;
+            out.layers.push_back({p.name, tag});
+            layer_mod.push_back(mod);
+            b.grids[i] = (int)out.layers.size() - 1;
+        }
+        binding* saved_env = env_;
+        bool saved_generic = generic_;
+        env_ = &b;
+        generic_ = true;
+        check_defaults(sig, b);
+        body();
+        env_ = saved_env;
+        generic_ = saved_generic;
+        out.tag_names.resize(n_tags);
+        out.tag_values.resize(n_tags);
+        out.named_masks.resize(n_tags);
+        tag_mod.resize(n_tags);
+        out.layers.resize(n_layers);
+        layer_mod.resize(n_layers);
+        out.exprs.resize(n_exprs);
+        out.selectors.resize(n_sel);
+        out.rules.resize(n_rules);
+        out.seq_instances.resize(n_inst);
+        for (auto it = lit_tag_.begin(); it != lit_tag_.end();)
+            it = it->first >= (int)n_exprs ? lit_tag_.erase(it) : std::next(it);
+    }
+
+    // A rule's instance for a binding of its grid parameters: compiled once
+    // per binding, its errors reported at the call that first needs it.
+    int rule_instance(int ri, binding const& b, source_loc call) {
+        signature& sig = rule_sigs_[(size_t)ri];
+        if (sig.failed) return -1;
+        auto key = b.key(ri);
+        if (auto it = rule_instances_.find(key); it != rule_instances_.end()) return it->second;
+        binding bb = b;
+        bb.limit = -1;
+        instance_ctx ctx{call, "rule '" + ast.rules[(size_t)ri].name.text + "'"};
+        binding* saved_env = env_;
+        instance_ctx const* saved_inst = inst_;
+        env_ = &bb;
+        if (!inst_) inst_ = &ctx;
+        compiled_rule cr = compile_rule(ast.rules[(size_t)ri]);
+        env_ = saved_env;
+        inst_ = saved_inst;
+        cr.name = ast.rules[(size_t)ri].name.text;
+        out.rules.push_back(std::move(cr));
+        return rule_instances_[key] = (int)out.rules.size() - 1;
+    }
+
+    int seq_instance(int si, binding const& b, source_loc call) {
+        signature& sig = seq_sigs_[(size_t)si];
+        if (sig.failed) return -1;
+        auto key = b.key(si);
+        if (auto it = seq_instances_.find(key); it != seq_instances_.end()) return it->second;
+        if (!seq_in_progress_.insert(key).second) return -1;   // a cycle, reported by its order
+        auto const& sq = ast.sequences[(size_t)si];
+        binding bb = b;
+        bb.limit = -1;
+        instance_ctx ctx{call, "sequence '" + sq.name.text + "'"};
+        binding* saved_env = env_;
+        instance_ctx const* saved_inst = inst_;
+        env_ = &bb;
+        if (!inst_) inst_ = &ctx;
+        compiled_sequence cs;
+        cs.name = sq.name.text;
+        cs.nslots = sig.nslots;
+        compile_stmts(sq.stmts, cs.stmts, sq.name.text);
+        env_ = saved_env;
+        inst_ = saved_inst;
+        seq_in_progress_.erase(key);
+        out.seq_instances.push_back(std::move(cs));
+        return seq_instances_[key] = (int)out.seq_instances.size() - 1;
+    }
+
+    // A named target and its arguments (section 5.14): resolved, bound to
+    // the callee's parameters (check 64), grids bound and typed (check 65),
+    // and the value arguments and defaults compiled into the frame.
+    bool compile_call(program_stmt const& s, compiled_stmt& cs) {
+        std::string const& name = s.rule_name.text;
+        int ri = index_of(ast.rules, name, &rule_decl::name);
+        int si = ri < 0 ? index_of(ast.sequences, name, &sequence_decl::name) : -1;
+        if (ri < 0 && si < 0) {
+            error(s.rule_name.loc, "undeclared rule or sequence '" + name + "'" + did_you_mean(name));
+            return false;
+        }
+        if (ri >= 0) require_visible(s.rule_name.loc, "rule", name, ast.rules[(size_t)ri].loc.mod);
+        else         require_visible(s.rule_name.loc, "sequence", name, ast.sequences[(size_t)si].loc.mod);
+        signature& sig = ri >= 0 ? rule_sigs_[(size_t)ri] : seq_sigs_[(size_t)si];
+        std::string what = std::string(ri >= 0 ? "rule '" : "sequence '") + name + "'";
+        size_t n = sig.params.size();
+
+        // positional first, then named, each parameter once (check 64)
+        std::vector<op_arg const*> given(n, nullptr);
+        bool ok = true, named = false;
+        size_t next = 0;
+        for (auto const& a : s.args) {
+            if (a.name.empty()) {
+                if (named) {
+                    error(a.loc, "positional argument after a named argument in the call to " + what);
+                    ok = false;
+                } else if (next >= n) {
+                    error(a.loc, n == 0 ? what + " takes no arguments: it has no parameters"
+                                        : "too many arguments for " + what + ", which takes " +
+                                          std::to_string(n));
+                    ok = false;
+                } else {
+                    given[next++] = &a;
+                }
+                continue;
+            }
+            named = true;
+            int i = sig.index(a.name);
+            if (i < 0) {
+                error(a.loc, what + " has no parameter '" + a.name + "'");
+                ok = false;
+            } else if (given[(size_t)i]) {
+                error(a.loc, "parameter '" + a.name + "' of " + what + " is given twice");
+                ok = false;
+            } else {
+                given[(size_t)i] = &a;
+            }
+        }
+        for (size_t i = 0; i < n; ++i)
+            if (!given[i] && !sig.params[i].has_def) {
+                error(s.rule_name.loc, what + " requires argument '" + sig.params[i].name + "'");
+                ok = false;
+            }
+        if (!ok) return false;
+
+        // grids and type variables, at compile time (check 65)
+        binding callee;
+        callee.sig = &sig;
+        callee.grids.assign(n, -1);
+        callee.tags.assign(sig.tvars.size(), -1);
+        for (size_t i = 0; i < n; ++i) {
+            auto const& p = sig.params[i];
+            if (p.k != sig_param::kind::grid) continue;
+            int g = p.def_grid;
+            source_loc at = s.rule_name.loc;
+            std::string gname;
+            if (given[i]) {
+                at = given[i]->loc;
+                auto gn = bare_name(*given[i]);
+                if (!gn) {
+                    error(at, "grid parameter '" + p.name + "' of " + what + " takes a grid name");
+                    ok = false;
+                    continue;
+                }
+                g = grid_named(*gn);
+                if (g < 0) {
+                    error(at, out.graph_id(*gn) >= 0
+                              ? "'" + *gn + "' is a graph; grid parameter '" + p.name + "' takes a grid"
+                          : env_value(*gn) || out.param_id(*gn) >= 0
+                              ? "'" + *gn + "' is a value; grid parameter '" + p.name + "' takes a grid"
+                              : "'" + *gn + "' is not a declared grid");
+                    ok = false;
+                    continue;
+                }
+                require_visible_grid(at, *gn, g);
+                gname = *gn;
+            } else if (g >= 0) {
+                gname = out.layers[(size_t)g].name;
+            }
+            if (g < 0) { ok = false; continue; }
+            int gtag = out.layers[(size_t)g].tag_id;
+            if (p.grid_number != (gtag < 0)) {
+                error(at, "grid parameter '" + p.name + "' of " + what + " takes a " +
+                      (p.grid_number ? "number grid" : "tag grid") + "; '" + gname + "' is a " +
+                      (gtag < 0 ? "number grid" : "tag grid"));
+                ok = false;
+                continue;
+            }
+            if (!p.grid_number && p.tvar >= 0) {
+                int& t = callee.tags[(size_t)p.tvar];
+                if (t < 0) {
+                    t = gtag;
+                } else if (t != gtag) {
+                    error(at, "type variable '" + sig.tvars[(size_t)p.tvar] + "' of " + what +
+                          " is bound to " + type_name(t) + " already; '" + gname + "' holds " +
+                          type_name(gtag));
+                    ok = false;
+                    continue;
+                }
+            } else if (!p.grid_number && gtag != p.tag) {
+                error(at, "grid parameter '" + p.name + "' of " + what + " takes a grid of " +
+                      type_name(p.tag) + "; '" + gname + "' holds " + type_name(gtag));
+                ok = false;
+                continue;
+            }
+            callee.grids[i] = g;
+        }
+        if (!ok) return false;
+
+        // the value arguments in written order, then the omitted defaults
+        // in signature order, each reading the slots before it
+        for (auto const& a : s.args)
+            for (size_t i = 0; i < n; ++i)
+                if (given[i] == &a && sig.params[i].k != sig_param::kind::grid)
+                    cs.args.push_back({sig.params[i].slot,
+                                       compile_value(*a.value, sig.params[i], callee, a.loc), false});
+        binding* caller = env_;
+        for (size_t i = 0; i < n; ++i) {
+            auto const& p = sig.params[i];
+            if (p.k == sig_param::kind::grid || given[i]) continue;
+            callee.limit = (int)i;
+            env_ = &callee;
+            cs.args.push_back({p.slot, compile_value(*p.def, p, callee, p.def->loc), true});
+            env_ = caller;
+        }
+        callee.limit = -1;
+        cs.new_frame = true;
+        cs.nslots = sig.nslots;
+
+        if (ri >= 0) {
+            cs.rule_id = ri;   // a generic pass only checks its calls
+            if (sig.has_grids && !generic_ && (cs.rule_id = rule_instance(ri, callee, s.loc)) < 0)
+                return false;
+        } else {
+            cs.seq_id = si;
+            if (sig.has_grids && !generic_ && (cs.seq_inst = seq_instance(si, callee, s.loc)) < 0)
+                return false;
+        }
+        return true;
+    }
+
+    // The sequences a sequence applies by name, as compile_call resolves them.
+    std::vector<int> applied_sequences(sequence_decl const& sq) const {
+        std::vector<int> out_ids;
+        for (auto const& st : sq.stmts) {
+            if (st.what != program_stmt::kind::apply || st.inline_rule) continue;
+            if (index_of(ast.rules, st.rule_name.text, &rule_decl::name) >= 0) continue;
+            int j = index_of(ast.sequences, st.rule_name.text, &sequence_decl::name);
+            if (j >= 0) out_ids.push_back(j);
+        }
+        return out_ids;
+    }
+
+    // Sequences in the order they compile, every one after those it applies,
+    // so a call knows which of its callee's parameters are written. A
+    // sequence may not apply itself, directly or through others (check 38).
+    std::vector<int> sequence_order() {
+        int n = (int)ast.sequences.size();
+        std::vector<int> state((size_t)n, 0), path, order;   // 0 new, 1 on the path, 2 done
         auto dfs = [&](auto&& self, int i) -> void {
-            state[i] = 1;
+            state[(size_t)i] = 1;
             path.push_back(i);
-            for (auto const& st : out.sequences[i].stmts) {
-                int j = st.seq_id;
-                if (st.what != compiled_stmt::kind::apply || j < 0) continue;
-                if (state[j] == 1) {
+            for (int j : applied_sequences(ast.sequences[(size_t)i])) {
+                if (state[(size_t)j] == 1) {
                     if (j == i) {
-                        error(ast.sequences[i].loc, "sequence '" + out.sequences[i].name +
-                              "' applies itself");
+                        error(ast.sequences[(size_t)i].loc, "sequence '" +
+                              ast.sequences[(size_t)i].name.text + "' applies itself");
                     } else {
                         std::string chain;
                         auto from = std::find(path.begin(), path.end(), j);
                         for (auto it = from; it != path.end(); ++it)
-                            chain += "'" + out.sequences[*it].name + "' -> ";
-                        error(ast.sequences[j].loc, "sequence cycle: " + chain + "'" +
-                              out.sequences[j].name + "'");
+                            chain += "'" + ast.sequences[(size_t)*it].name.text + "' -> ";
+                        error(ast.sequences[(size_t)j].loc, "sequence cycle: " + chain + "'" +
+                              ast.sequences[(size_t)j].name.text + "'");
                     }
-                } else if (state[j] == 0) {
+                } else if (state[(size_t)j] == 0) {
                     self(self, j);
                 }
             }
             path.pop_back();
-            state[i] = 2;
+            state[(size_t)i] = 2;
+            order.push_back(i);
         };
         for (int i = 0; i < n; ++i)
-            if (state[i] == 0) dfs(dfs, i);
+            if (state[(size_t)i] == 0) dfs(dfs, i);
+        return order;
+    }
+
+    // Each sequence's own statements, with every grid parameter bound to its
+    // default - what it runs as an entry - and its entry defaults.
+    void compile_sequences() {
+        for (int i : sequence_order()) {
+            auto const& sq = ast.sequences[(size_t)i];
+            signature& sig = seq_sigs_[(size_t)i];
+            auto& cs = out.sequences[(size_t)i];
+            if (sig.has_grids) {
+                int before = error_count();
+                generic_pass(sig, sq.loc.mod, [&] {
+                    std::vector<compiled_stmt> scratch;
+                    compile_stmts(sq.stmts, scratch, sq.name.text);
+                });
+                sig.failed = error_count() > before;
+            }
+            std::string missing;
+            for (auto const& p : sig.params)
+                if (!p.has_def) { missing = p.name; break; }
+            if (!missing.empty())
+                cs.entry_error = "sequence '" + sq.name.text + "' cannot be an entry: its "
+                                 "parameter '" + missing + "' has no default";
+            // A generic sequence runs through its instances; it has its own
+            // statements only when every grid parameter has a default.
+            if (sig.has_grids && (sig.failed || !missing.empty())) continue;
+            binding b = default_binding(sig);
+            binding* saved = env_;
+            env_ = sig.present ? &b : nullptr;
+            if (!sig.has_grids) check_defaults(sig, b);
+            compile_stmts(sq.stmts, cs.stmts, sq.name.text);
+            cs.nslots = sig.nslots;
+            if (missing.empty())
+                for (size_t k = 0; k < sig.params.size(); ++k) {
+                    auto const& p = sig.params[k];
+                    if (p.k == sig_param::kind::grid) continue;
+                    b.limit = (int)k;
+                    cs.entry_args.push_back({p.slot, compile_value(*p.def, p, b, p.def->loc), true});
+                }
+            b.limit = -1;
+            env_ = saved;
+        }
     }
 
     void run(bool best_effort) {
         for (int id : mods.order) out.modules.push_back(mods.names[(size_t)id]);
         out.module_labels = mods.names;
         build_tables();
+        real_tags_   = (int)out.tag_names.size();
+        real_layers_ = (int)out.layers.size();
         if (!best_effort && diags.has_errors()) return;
         compile_params();
         if (!best_effort && diags.has_errors()) return;
+        collect_signatures();
         compile_rules();
         if (!best_effort && diags.has_errors()) return;
         register_sequences();
-        for (size_t i = 0; i < ast.sequences.size(); ++i)
-            compile_stmts(ast.sequences[i].stmts, out.sequences[i].stmts, ast.sequences[i].name.text);
-        check_sequence_cycles();
+        compile_sequences();
     }
 };
 

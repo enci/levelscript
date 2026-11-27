@@ -527,7 +527,7 @@ layers {
     level: grid of geo
     map:   graph of level(nodes=floor, edges=hall|door)
 }
-rule open_if_unconnected(rotation=all) {
+rule open_if_unconnected<rotation=all> {
     level[floor wall floor]
     map[?a * ?b]
     when (distance(a, b) > 1)
@@ -554,7 +554,7 @@ TEST_CASE("graph: multi-cell graph patterns and variants") {
     std::vector<std::string> up = {". 2 .", "1 1 1", "1 1 1"};
     CHECK(show(generate(stamped(dungeon, "ids", up, "everywhere" + rule)), "items") ==
           ".../.../...");
-    CHECK(show(generate(stamped(dungeon, "ids", up, "everywhere (rotation=all)" + rule)),
+    CHECK(show(generate(stamped(dungeon, "ids", up, "everywhere <rotation=all>" + rule)),
                "items") == ".../.c./...");
 }
 
@@ -912,7 +912,7 @@ layers {
     level: grid of geo
     areas: graph of zones
 }
-rule wall_between(rotation=all) {
+rule wall_between<rotation=all> {
     zones[?a *]
     where[* (zones != a)]
     =>

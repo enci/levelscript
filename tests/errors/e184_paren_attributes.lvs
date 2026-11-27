@@ -1,0 +1,12 @@
+// E184: attributes in parentheses, the form before 0.18 (section 5.6).
+// @expect error
+// @expect stderr-contains rule attributes are written in angle brackets since 0.18: <rotation=all>
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(rotation=all) { level[.] => level[F] }
+sequence main { resize(1, 1) everywhere r }

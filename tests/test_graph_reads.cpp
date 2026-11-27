@@ -105,7 +105,7 @@ layers {
     level: grid of geo
     map:   graph of level(nodes=floor, edges=hall|door)
 }
-rule open_if_unconnected(rotation=all) {
+rule open_if_unconnected<rotation=all> {
     level[floor wall floor]
     map[?a * ?b]
     when (distance(a, b) > 1)
@@ -167,26 +167,26 @@ TEST_CASE("graph reads: symmetry=none finds the pair's symmetries") {
     // the attribute is opt-in
     CHECK(symmetries("rule r { map { ?a -- ?b } => { all a.rooms = Boss b.rooms = Boss } }") == 0);
     // a symmetric edge: a <-> b
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a -- ?b } => { all a.rooms = Boss b.rooms = Boss } }") == 1);
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a -- ?b } => { all a.rooms = Boss b.rooms = Boss } }") == 1);
     // however the edge, the guard, and the writes are ordered
-    CHECK(symmetries("rule r(symmetry=none) { map { ?b -- ?a } when (b.items is chest && a.items is chest) "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?b -- ?a } when (b.items is chest && a.items is chest) "
                      "=> { all b.rooms = Boss a.rooms = Boss } }") == 1);
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a -- ?b } when (a.size > b.size || b.size > a.size) "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a -- ?b } when (a.size > b.size || b.size > a.size) "
                      "=> { all a.rooms = Boss b.rooms = Boss } }") == 1);
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a ?b } when (distance(a, b) > 2) "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a ?b } when (distance(a, b) > 2) "
                      "=> { all a.rooms = Boss b.rooms = Boss } }") == 1);
     // writes that tell the roles apart are no symmetry
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a -- ?b } => a.rooms = Boss }") == 0);
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a -- ?b } when (a.size > b.size) "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a -- ?b } => a.rooms = Boss }") == 0);
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a -- ?b } when (a.size > b.size) "
                      "=> { all a.rooms = Boss b.rooms = Boss } }") == 0);
     // market_hub: b <-> c
-    CHECK(symmetries("rule r(symmetry=none) { map { ?h -- ?a ?h -- ?b ?h -- ?c } "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?h -- ?a ?h -- ?b ?h -- ?c } "
                      "when (h.degree == 4 && a.rooms is Start) => { all h.rooms = Boss a.items = chest } }") == 1);
     // three interchangeable nodes: every permutation but the identity
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a ?b ?c } "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a ?b ?c } "
                      "=> { all a.rooms = Boss b.rooms = Boss c.rooms = Boss } }") == 5);
     // a symmetry only after algebra is not found
-    CHECK(symmetries("rule r(symmetry=none) { map { ?a -- ?b } when (a.size - b.size != 0) "
+    CHECK(symmetries("rule r<symmetry=none> { map { ?a -- ?b } when (a.size - b.size != 0) "
                      "=> { all a.rooms = Boss b.rooms = Boss } }") == 0);
 }
 
@@ -211,7 +211,7 @@ TEST_CASE("graph reads: symmetry=none drops duplicate assignments") {
     };
     std::string pair = " { ?a -- ?b } => { all a.rooms = Boss b.rooms = Boss }";
     CHECK(stamped_value(pair) == replay(2));
-    decls = dungeon + "rule dedup(symmetry=none) { map { ?a -- ?b } => { all a.rooms = Boss b.rooms = Boss } }\n";
+    decls = dungeon + "rule dedup<symmetry=none> { map { ?a -- ?b } => { all a.rooms = Boss b.rooms = Boss } }\n";
     auto lv = generate(stamped(decls, "level", {"R H R"},
         "everywhere dedup\n"
         "    once { marks[.] where[ (x == 0) ] => marks[ (random(0, 999)) ] }"), 3);
@@ -224,7 +224,7 @@ TEST_CASE("graph reads: symmetry=none drops duplicates after the guards draw") {
     // two candidates, with it at most one, the first that matches. The guards
     // draw the same either way, so the edge matches in the same runs.
     std::string rule = "{ ?a -- ?b } when (random(0, 1) == 1) => { all a.marks = 1 b.marks = 1 }";
-    std::string decls = dungeon + "rule plain { map " + rule + " }\nrule dedup(symmetry=none) { map " + rule + " }\n";
+    std::string decls = dungeon + "rule plain { map " + rule + " }\nrule dedup<symmetry=none> { map " + rule + " }\n";
     auto gen = ts::make(stamped(decls, "level", {"R H R"}, "everywhere plain"));
     auto dedup = ts::make(stamped(decls, "level", {"R H R"}, "everywhere dedup"));
     REQUIRE(static_cast<bool>(gen));
@@ -271,7 +271,7 @@ TEST_CASE("path over a graph: a node both from and to is a one-node route") {
 
 TEST_CASE("path over a graph: write evaluates per stamped cell; a later rule marks the doors") {
     std::string decls = dungeon + R"(
-rule route_doors(rotation=90) {
+rule route_doors<rotation=90> {
     marks[1 * 1]
     level[* H *]
     =>

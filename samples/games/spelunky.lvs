@@ -68,7 +68,7 @@ rule coarse_start_end { any
 }
 
 sequence coarse_off_path {
-    once (rotation=all) { coarse[normal . ] =>  coarse[head . ] }
+    once <rotation=all> { coarse[normal . ] =>  coarse[head . ] }
     once coarse_carve
     once { coarse[head] =>  coarse[normal] }
 }
@@ -130,7 +130,7 @@ rule fine_room_templates { ordered
         * * * C C * * * ]
 }
 
-rule fine_connect_rooms (rotation=all, symmetry=all) { any
+rule fine_connect_rooms <rotation=all, symmetry=all> { any
     fine[
         B C C B
         B C C B]
@@ -153,7 +153,7 @@ rule fine_connect_rooms (rotation=all, symmetry=all) { any
     }
 }
 
-rule fine_erode(rotation=all) { ordered
+rule fine_erode<rotation=all> { ordered
     fine[
         E E E 
         B B B ]

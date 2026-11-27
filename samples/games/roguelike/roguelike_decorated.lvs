@@ -181,7 +181,7 @@ rule paint_outside {
 }
 
 sequence add_graves {
-    once (rotation=all) {    
+    once <rotation=all> {    
         level[.]
         tiles[.]
         zones[!.]
@@ -195,7 +195,7 @@ sequence add_graves {
         }
     }
 
-    once (rotation=all) {    
+    once <rotation=all> {    
         level[.]
         tiles[.]
         zones[!.]

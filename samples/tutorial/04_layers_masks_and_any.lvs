@@ -55,7 +55,7 @@ rule place_head {
             * * * ]
 }
 
-rule walk(rotation=all) {
+rule walk<rotation=all> {
     algo[H * *] => algo[F H * ]
 }
 
@@ -67,7 +67,7 @@ rule fill_level {
 
 // Rule can also have multiple possible outputs, with weights.
 // The weights are relative to each other
-rule wall_side(rotation=all) {
+rule wall_side<rotation=all> {
     level[floor . ]
     =>
     { any                           // 'any' means any of the following
@@ -78,7 +78,7 @@ rule wall_side(rotation=all) {
 
 // We are using the named tag 'solid' here, which is a combination of wall and rock.
 // This is a good way to avoid repeating the same pattern in multiple rules.
-rule wall_corner(rotation=all) {
+rule wall_corner<rotation=all> {
     level[
         floor solid 
         solid .     ]
@@ -98,14 +98,14 @@ rule place_enemies {
 
 // Enemies next to walls are spiders
 // This rule matches a floor tile next to a wall, and an empty tile in the entities layer
-rule spawn_spiders(rotation=all) {
+rule spawn_spiders<rotation=all> {
     level[solid *]     
     entities[* enemy]
     =>
     entities[* spider]
 }
 
-rule spawn_other_enemies(rotation=all) {    
+rule spawn_other_enemies<rotation=all> {    
     entities[enemy]
     =>
     { any // Spawn any of the other enemies, with equal chance

@@ -1,0 +1,22 @@
+// @seed=3
+// Section 5.14: one generic auto-tiling library, used for two terrains. The
+// library sees neither `terrain` nor these layers; `rock` and `water` resolve
+// through the tagset that `land` binds to its type variable.
+// @expect run-ok
+// @expect grid tiles count(.) > 0
+use "modules/edges.lvs"
+
+tag terrain { rock, water, sand }
+layers {
+    land:  grid of terrain   // @view=fill
+    tiles: grid of number    // @view=text
+}
+
+sequence main {
+    resize(16, 10)
+    everywhere { land[.] => land[sand] }
+    scatter(8) { land[sand sand, sand sand] => land[rock rock, rock rock] }
+    scatter(6) { land[sand sand, sand sand] => land[water water, water water] }
+    once paint_terrain(land, rock, tiles, 40)
+    once paint_terrain(src=land, solid=water, into=tiles, base=80)
+}

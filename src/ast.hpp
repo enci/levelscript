@@ -186,9 +186,36 @@ void for_each_pattern(rule_pair const& pr, F&& f) {
 
 enum class body_combinator { none, all, any, ordered };
 
+// ── signatures (section 5.14) ────────────────────────────────────────────────
+
+// A parameter's type, as written after its ':'.
+//   number            value, a number
+//   S / T             value, a tag of tagset S or of type variable T
+//   grid of number    grid, a number grid
+//   grid of S / T     grid, a grid of tagset S or of type variable T
+//   grid of ?T        grid, any tag grid; declares type variable T
+struct param_type {
+    source_loc  loc;
+    bool        is_grid{false};
+    bool        is_number{false};   // `number` / `grid of number`
+    std::string tag;                // the tagset or type variable name (no '?')
+    bool        declares{false};    // `grid of ?T`
+};
+
+// One `?name: type (= default)?` of a signature. Names are kept without the '?'.
+struct sig_param {
+    source_loc loc;
+    ident      name;
+    param_type type;
+    expr_ptr   def;   // the default; null = required
+};
+
 struct rule_decl {
     source_loc             loc;
     ident                  name;               // "" for an inline rule
+    bool                   has_signature{false};   // `( ... )` after the name, even empty
+    source_loc             signature_loc;
+    std::vector<sig_param> params;
     std::string            symmetry{"none"};   // validated in sema
     bool                   symmetry_given{false};   // written: on a graph rule, `none` de-duplicates
     std::vector<long long> rotation_angles;    // besides identity; validated in sema
@@ -236,6 +263,9 @@ struct program_stmt {
     expr_ptr    count;                // the parenthesized count; null = none
     bool        count_percent{false}; // scatter(P%)
     ident       rule_name;            // a rule or a sequence; resolved in sema
+    // a call's arguments `name(a, k=b)`, written as an op_call's (section 5.14)
+    bool                has_args{false};
+    std::vector<op_arg> args;
     std::unique_ptr<rule_decl> inline_rule;   // target written in place; else null
     // optional `when (expr)` guard: boolean, params and width/height
     expr_ptr    guard;
@@ -245,6 +275,9 @@ struct program_stmt {
 struct sequence_decl {
     source_loc                loc;
     ident                     name;
+    bool                      has_signature{false};
+    source_loc                signature_loc;
+    std::vector<sig_param>    params;
     std::vector<program_stmt> stmts;
 };
 

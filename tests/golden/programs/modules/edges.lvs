@@ -1,0 +1,16 @@
+// Module (section 5.14): an auto-tiling library. It declares no tagset and no
+// layer: its grids and the value it tiles come in as parameters, and the type
+// variable T stands for whatever tagset the caller's grid holds.
+rule edge_tiles(?src: grid of ?T, ?solid: T, ?into: grid of number, ?base: number = 0) { ordered
+    src[* solid *, solid solid solid, * solid *] => into[* * *, * base *, * * *]          // inside
+    src[* !solid *, * solid *, * * *]           => into[* * *, * (base + 1) *, * * *]    // open above
+    src[* * *, * solid *, * !solid *]           => into[* * *, * (base + 2) *, * * *]    // open below
+    src[* * *, !solid solid *, * * *]           => into[* * *, * (base + 3) *, * * *]    // open left
+    src[* * *, * solid !solid, * * *]           => into[* * *, * (base + 4) *, * * *]    // open right
+}
+
+// Remove one-cell spurs of `solid`, then pick the tiles.
+sequence paint_terrain(?src: grid of ?T, ?solid: T, ?into: grid of number, ?base: number = 0) {
+    settle <rotation=90> { src[?o solid ?o] when (o != solid) => src[* (o) *] }
+    everywhere edge_tiles(src, solid, into, base)
+}

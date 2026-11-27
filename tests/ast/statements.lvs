@@ -22,9 +22,9 @@ sequence counts {
 
 sequence inline {
     everywhere { g[.] => g[a] }
-    once (symmetry=all) { g[a .] => g[* b] }
-    grow (rotation=all) { g[a .] => g[* a] }
-    grow(n) (rotation=all) { g[a .] => g[* a] }
+    once <symmetry=all> { g[a .] => g[* b] }
+    grow <rotation=all> { g[a .] => g[* a] }
+    grow(n) <rotation=all> { g[a .] => g[* a] }
     settle(3) { all g[a] => g[b], g[b] => g[a] }
     scatter(50%) { { g[a] h[.] } => h[x] }
     everywhere fill

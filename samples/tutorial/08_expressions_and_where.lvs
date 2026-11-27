@@ -43,7 +43,7 @@ rule diamond {
 // in an even zone, the right one in an odd zone. Where they meet, the even
 // side gets a wall. 'rotation=all' tries the pattern in all four directions.
 // '*' in a 'where' cell places no condition on that cell.
-rule seam(rotation=all) {
+rule seam<rotation=all> {
     level[floor floor]
     where[ (mod(zones, 2) == 0) (mod(zones, 2) == 1) ]
     =>

@@ -16,7 +16,7 @@ rule plant   { a[.]     => a[seed] }
 
 // Expand a seed to a 3x3 floor block.
 // All 9 write cells are in the footprint, so overlapping expansions are skipped.
-rule expand(symmetry=all, rotation=all) {
+rule expand<symmetry=all, rotation=all> {
     a[
         . . .
         . seed .
@@ -31,7 +31,7 @@ rule expand(symmetry=all, rotation=all) {
 // Mark empty cells touching a room as wall-slots (using * to leave room intact).
 // The '*' on the RHS keeps room out of the write footprint, so all border
 // cells can be processed in one pass without conflicting.
-rule outline(rotation=all) {
+rule outline<rotation=all> {
     a[. room]
     =>
     a[seed *]

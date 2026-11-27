@@ -20,7 +20,7 @@ rule alt {
 
 // With symmetry=all: [S F] => [F S] also matches [F S] (flipped) => [S F]
 // Net effect: every [S F] pair gets swapped.
-rule swap(symmetry=all) {
+rule swap<symmetry=all> {
     g[ S F ]
     =>
     g[ F S ]

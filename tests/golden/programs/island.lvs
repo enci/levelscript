@@ -20,14 +20,14 @@ rule seed {
 }
 
 // Grow land into adjacent ocean.
-rule dilate(symmetry=all, rotation=all) {
+rule dilate<symmetry=all, rotation=all> {
     world[ocean land]
     =>
     world[land land]
 }
 
 // Erode isolated ocean cells (surrounded by land on all 4 cardinal sides).
-rule fill(symmetry=all, rotation=all) {
+rule fill<symmetry=all, rotation=all> {
     world[
         * land *
         land ocean land
@@ -42,14 +42,14 @@ rule fill(symmetry=all, rotation=all) {
 // Classify coast: ocean cell adjacent to land.
 // '*' on RHS keeps land out of the write footprint -- all coast
 // cells are found in one pass.
-rule coast(rotation=all) {
+rule coast<rotation=all> {
     world[ocean land]
     =>
     world[coast *]
 }
 
 // Classify highland: land cell whose 4 cardinal neighbors are all land.
-rule highland(symmetry=all, rotation=all) {
+rule highland<symmetry=all, rotation=all> {
     world[
         * land *
         land land land
@@ -62,7 +62,7 @@ rule highland(symmetry=all, rotation=all) {
 }
 
 // Peak: highland cell whose 4 cardinal neighbors are all highland or peak.
-rule peak(symmetry=all, rotation=all) {
+rule peak<symmetry=all, rotation=all> {
     world[
         * highland *
         highland highland highland

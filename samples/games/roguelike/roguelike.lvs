@@ -35,11 +35,11 @@ layers {
     entities: grid of entities  // @view=shape
 }
 
-rule border(rotation=90) {
+rule border<rotation=90> {
     zones[?a ?b] when(b != a) => level[* W ]
 }
 
-rule create_door(rotation=all) {
+rule create_door<rotation=all> {
     level[
         
         F W . 
@@ -52,7 +52,7 @@ rule create_door(rotation=all) {
     ]
 }
 
-rule fill_room (rotation=all) { level[F . ] => level[F F] }
+rule fill_room <rotation=all> { level[F . ] => level[F F] }
 
 sequence expand_room {
     once create_door
@@ -65,24 +65,24 @@ sequence connect_rooms {
     settle expand_room
 }
 
-rule clear_walls (rotation=all) { level[. W|D . ] => level[. . . ] }
+rule clear_walls <rotation=all> { level[. W|D . ] => level[. . . ] }
 
 sequence remove_edge_room {
-    once (rotation=all) { map[* ?n] level[. F ] when (n.degree == 1) => level[. O] }
-    settle (rotation=all) { level[O F ] => level[O O] }     // @speed=3
-    settle (rotation=all) { level[O ] => level[.] }         // @speed=3
+    once <rotation=all> { map[* ?n] level[. F ] when (n.degree == 1) => level[. O] }
+    settle <rotation=all> { level[O F ] => level[O O] }     // @speed=3
+    settle <rotation=all> { level[O ] => level[.] }         // @speed=3
     settle clear_walls
 }
 
 sequence merge_rooms {
-    once (rotation=all) {
+    once <rotation=all> {
         level[F D F ]                           // Find a door between rooms
         map[?a * ?b]                            // map the tiles of the target rooms to variables ?a and ?b
         when(a.size <= 36 && b.size <= 50)  // make sure both rooms are small enough to merge
         =>
         level[* O *]                            // O will create and "opening" in the next step
     }
-    settle (rotation=all) {                     // Basic replacement rule applied using settle 
+    settle <rotation=all> {                     // Basic replacement rule applied using settle 
         level[                                  // acting as cellular automaton for merging rooms
             F O F 
             F W F ]
@@ -93,7 +93,7 @@ sequence merge_rooms {
     everywhere { level[O] => level[F] }         // Convert any remaining O (openings) to floor tiles
 }
 
-rule add_walls(rotation=all) { ordered
+rule add_walls<rotation=all> { ordered
     level[
         F W 
         W . ]
@@ -138,7 +138,7 @@ rule add_challenge {
     => n.rooms = challenge
 }
 
-rule place_player_and_entrance(rotation=all) {
+rule place_player_and_entrance<rotation=all> {
     rooms[start]
     entities[.]
     level[
@@ -151,7 +151,7 @@ rule place_player_and_entrance(rotation=all) {
         * * * ] 
 }
 
-rule place_exit(rotation=all) {
+rule place_exit<rotation=all> {
     rooms[exit]
     entities[.]
     level[
@@ -164,7 +164,7 @@ rule place_exit(rotation=all) {
         * * * ] 
 }
 
-rule place_pillars(rotation=all) { ordered
+rule place_pillars<rotation=all> { ordered
     rooms[hub|challenge]
     level[F]
     => level[
@@ -192,7 +192,7 @@ rule place_pillars(rotation=all) { ordered
         * * * * * * * ]
 }
 
-rule place_items(rotation=all) { any
+rule place_items<rotation=all> { any
     entities[.]
     level[
         W W 
@@ -229,7 +229,7 @@ sequence main {
 
     pad(5)
     settle add_walls            // @speed=3
-    everywhere (rotation=all) { level[. D ] => level[. W ] }
+    everywhere <rotation=all> { level[. D ] => level[. W ] }
 
     once add_start              // @hold=10
     once add_hub                // @hold=10

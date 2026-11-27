@@ -29,8 +29,8 @@ export type CompletionContext =
     | { kind: 'member'; head: string; write: boolean; vars?: string[] }
                                                         // n._ / map._ - an attribute, a region
                                                         // read, or (write) a graph write's grid
-    | { kind: 'ruleAttr' }                              // rule r(_)
-    | { kind: 'attrValue'; attr: string }               // rule r(symmetry=_)
+    | { kind: 'ruleAttr' }                              // rule r<_>
+    | { kind: 'attrValue'; attr: string }               // rule r<symmetry=_>
     | { kind: 'ruleBody'; start: boolean; guard: boolean; block?: boolean }
                                                         // a pattern may start here; guard: so
                                                         // may a rule guard `when (...)`; block:
@@ -92,8 +92,8 @@ export const OPS: { name: string; params: OpParam[]; snippet: string }[] = [
 
 interface Tok { t: string; owner?: string }   // t: text; owner set on synthetic closers
 interface Frame {
-    open: '{' | '[' | '(' | '';
-    owner: string;       // what opened it: 'top' 'tag:t' 'layers' 'params' 'rule' 'statements' 'combinator' 'group' 'block' 'set' 'grid:g' 'where' 'attrs' 'count:grow' 'op:path' 'when' 'weight' 'expr'
+    open: '{' | '[' | '(' | '<' | '';
+    owner: string;       // what opened it: 'top' 'tag:t' 'layers' 'params' 'rule' 'statements' 'combinator' 'group' 'block' 'set' 'grid:g' 'where' 'attrs' 'signature' 'call' 'count:grow' 'op:path' 'when' 'weight' 'expr'
     scope: 'full' | 'restricted' | '';   // expression scope inherited by '(' frames
     head?: string;       // the pattern head of a cell's '(' frames
     toks: Tok[];
@@ -162,6 +162,20 @@ export function completionContext(text: string, offset: number): CompletionConte
             i += 2;
             continue;
         }
+        // a rule's attributes `<rotation=all>`: '<' opens them only where an
+        // attribute group may stand, and '>' closes them; elsewhere both are
+        // comparison operators
+        if (c === '<' && attrsMayOpen(stack)) {
+            stack.push({ open: '<', owner: 'attrs', scope: '', toks: [], start: i });
+            i++;
+            continue;
+        }
+        if (c === '>' && top().open === '<') {
+            stack.pop();
+            top().toks.push({ t: '>', owner: 'attrs' });
+            i++;
+            continue;
+        }
         if (c === '{' || c === '[' || c === '(') {
             const f = openFrame(c, stack);
             f.start = i;
@@ -202,6 +216,18 @@ function currentDecl(toks: Tok[]): Tok[] {
     return toks.slice(k);
 }
 
+// Where a '<' opens an attribute group: after a rule's name or signature,
+// and after a mode or its count, before an inline rule's body.
+function attrsMayOpen(stack: Frame[]): boolean {
+    const parent = stack[stack.length - 1];
+    const last = parent.toks[parent.toks.length - 1];
+    if (parent.owner === 'top') {
+        const decl = currentDecl(parent.toks);
+        return decl[0]?.t === 'rule' && decl.length >= 2;
+    }
+    return parent.owner === 'statements' && !!last && endsMode(last);
+}
+
 function openFrame(c: '{' | '[' | '(', stack: Frame[]): Frame {
     const parent = stack[stack.length - 1];
     const toks = parent.toks;
@@ -222,7 +248,7 @@ function openFrame(c: '{' | '[' | '(', stack: Frame[]): Frame {
             return frame('other');
         }
         // an inline rule's body: after a mode, a count, or its attributes
-        if (parent.owner === 'statements' && last && (endsMode(last) || (last.t === ')' && last.owner === 'attrs')))
+        if (parent.owner === 'statements' && last && (endsMode(last) || ((last.t === '>' || last.t === ')') && last.owner === 'attrs')))
             return frame('rule');
         if (parent.owner === 'attrs' && prev === '=' && prev2 === 'rotation') return frame('set');
         // after '=>' (and inside a write block) a combinator block; otherwise
@@ -243,12 +269,17 @@ function openFrame(c: '{' | '[' | '(', stack: Frame[]): Frame {
         return frame('other');
     }
     // '('
-    if (parent.owner === 'top' && currentDecl(toks)[0]?.t === 'rule') return frame('attrs');
+    // a rule's or sequence's signature: `rule r(?k: room)`
+    if (parent.owner === 'top' && ['rule', 'sequence'].includes(currentDecl(toks)[0]?.t ?? ''))
+        return frame('signature');
     if (parent.owner.startsWith('tag:')) return frame(parent.owner);   // a named mask's group
     if (parent.owner === 'statements') {
         if (prev && COUNTED.has(prev)) return frame('count:' + prev, 'restricted');   // params only
-        if (last && endsMode(last)) return frame('attrs');   // an inline rule's attributes
+        if (last && endsMode(last)) return frame('other');   // attributes are written < >
         if (prev === 'when') return frame('when', 'restricted');
+        // a call's arguments: `once r(_)`, statement-scope expressions
+        if (prev && isIdentStart(prev[0]) && toks.length >= 2 && endsMode(toks[toks.length - 2]))
+            return frame('call', 'restricted');
         if (prev && isIdentStart(prev[0])) return frame('op:' + prev, 'full');
         return frame('other');
     }
@@ -386,6 +417,7 @@ function classify(stack: Frame[]): CompletionContext {
         if (endsMode(last)) return { kind: 'ruleName' };
         if (prev === ')' && last.owner?.startsWith('op:')) return { kind: 'statement', guard: true };
         if (prev === ')' && last.owner === 'when') return { kind: 'statement', guard: false };
+        if (prev === ')' && last.owner === 'call') return { kind: 'statement', guard: true };
         if (prev === '}' && last.owner === 'rule') return { kind: 'statement', guard: true };   // an inline rule ended
         // `once r _` / `scatter(3) r _`: an application just ended
         const before = toks[toks.length - 2];
@@ -420,7 +452,7 @@ function classify(stack: Frame[]): CompletionContext {
         if (prev === '=' && prev2) return { kind: 'opValue', op, param: prev2 };
         return none;
     }
-    if (f.owner === 'when' || f.owner === 'expr' || f.owner.startsWith('count:')) {
+    if (f.owner === 'when' || f.owner === 'expr' || f.owner === 'call' || f.owner.startsWith('count:')) {
         if (!exprMayStart(prev)) return none;
         const full = f.scope === 'full';
         const nodes = stack.some(s => s.owner === 'rule' || s.owner === 'group' || s.owner === 'combinator');

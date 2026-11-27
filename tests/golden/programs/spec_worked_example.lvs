@@ -16,7 +16,7 @@ layers {
     algo:    grid of algo
 }
 
-rule rwalk(rotation=all) {
+rule rwalk<rotation=all> {
     algo[
         * * *
         * S W
@@ -34,7 +34,7 @@ rule rwalk(rotation=all) {
     }
 }
 
-rule reduce(rotation=all) {
+rule reduce<rotation=all> {
     algo[
         S S
         S S ]

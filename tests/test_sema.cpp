@@ -151,10 +151,10 @@ sequence main { }
 TEST_CASE("sema: invalid attribute values") {
     // check 18
     CHECK(compile_result(prelude +
-        "rule r(symmetry=diagonal) { level[.] => level[wall] }\nsequence main { }")
+        "rule r<symmetry=diagonal> { level[.] => level[wall] }\nsequence main { }")
         .has_error("invalid symmetry 'diagonal'"));
     CHECK(compile_result(prelude +
-        "rule r(rotation=45) { level[.] => level[wall] }\nsequence main { }")
+        "rule r<rotation=45> { level[.] => level[wall] }\nsequence main { }")
         .has_error("invalid rotation angle"));
 }
 
@@ -166,19 +166,19 @@ layers { q: grid of t4 }
 TEST_CASE("sema: variant expansion counts") {
     SECTION("rotation=all on an asymmetric 1x2 gives 4 variants") {
         compile_result r(prelude +
-            "rule r(rotation=all) { level[wall floor] => level[floor wall] }\nsequence main { }");
+            "rule r<rotation=all> { level[wall floor] => level[floor wall] }\nsequence main { }");
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 4);
     }
     SECTION("symmetry=all on a 1x2 gives 2 (vertical flip is identity)") {
         compile_result r(prelude +
-            "rule r(symmetry=all) { level[wall floor] => level[floor wall] }\nsequence main { }");
+            "rule r<symmetry=all> { level[wall floor] => level[floor wall] }\nsequence main { }");
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 2);
     }
     SECTION("symmetry=all + rotation=180 dedups the both-axis/180 coincidence") {
         compile_result r(quad + R"(
-rule r(symmetry=all, rotation=180) {
+rule r<symmetry=all, rotation=180> {
     q[
         a b
         c d ]
@@ -194,7 +194,7 @@ sequence main { }
     }
     SECTION("symmetry=all + rotation=all is the 8-variant D4") {
         compile_result r(quad + R"(
-rule r(symmetry=all, rotation=all) {
+rule r<symmetry=all, rotation=all> {
     q[
         a b
         c d ]
@@ -210,7 +210,7 @@ sequence main { }
     }
     SECTION("a symmetric pattern collapses to 1 variant") {
         compile_result r(prelude +
-            "rule r(symmetry=all, rotation=all) { level[wall] => level[floor] }\nsequence main { }");
+            "rule r<symmetry=all, rotation=all> { level[wall] => level[floor] }\nsequence main { }");
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 1);
     }
@@ -544,18 +544,18 @@ layers { g: grid of t3 }
 
 TEST_CASE("sema: variant dedup keys on the (match, write) pair") {
     SECTION("same LHS, different writes: the H-flip survives") {
-        compile_result r(trio + "rule r(symmetry=horizontal) { g[a a] => g[b c] }\n" + rprog);
+        compile_result r(trio + "rule r<symmetry=horizontal> { g[a a] => g[b c] }\n" + rprog);
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 2);
     }
     SECTION("same LHS, same writes: collapses to 1") {
-        compile_result r(trio + "rule r(symmetry=horizontal) { g[a a] => g[b b] }\n" + rprog);
+        compile_result r(trio + "rule r<symmetry=horizontal> { g[a a] => g[b b] }\n" + rprog);
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 1);
     }
     SECTION("a symmetric LHS with a single-corner write keeps all four rotations") {
         compile_result r(trio + R"(
-rule r(rotation=all) {
+rule r<rotation=all> {
     g[
         a a
         a a ]
@@ -570,13 +570,13 @@ rule r(rotation=all) {
     }
     SECTION("{ any } item order is part of the key (an accepted cost)") {
         compile_result r(trio +
-            "rule r(symmetry=horizontal) { g[a a] => { any g[b c] g[c b] } }\n" + rprog);
+            "rule r<symmetry=horizontal> { g[a a] => { any g[b c] g[c b] } }\n" + rprog);
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 2);
     }
     SECTION("a flip-invariant weighted { any } write collapses to 1") {
         compile_result r(trio +
-            "rule r(symmetry=horizontal) { g[a a] => { any (weight=3) g[b b]  g[c c] } }\n" + rprog);
+            "rule r<symmetry=horizontal> { g[a a] => { any (weight=3) g[b b]  g[c c] } }\n" + rprog);
         REQUIRE(r.ok);
         CHECK(r.prog.rules[0].pairs.size() == 1);
     }
@@ -589,7 +589,7 @@ TEST_CASE("sema: contextual names") {
 tag none { horizontal, vertical }
 layers { symmetry: grid of none }
 params { rotation: number = 1 }
-rule r(symmetry=horizontal) { symmetry[horizontal vertical] => symmetry[vertical horizontal] }
+rule r<symmetry=horizontal> { symmetry[horizontal vertical] => symmetry[vertical horizontal] }
 sequence main { mirror(horizontal) }
 )");
         INFO(r.diags.format_all());
@@ -615,7 +615,7 @@ sequence main { resize(2, 2) everywhere r everywhere s everywhere u }
               .has_error("'abs' is not bound in this pair"));
     }
     SECTION("attribute and axis values are still validated") {
-        CHECK(compile_result(trio + "rule r(symmetry=rotation) { g[.] => g[a] }\n" + rprog)
+        CHECK(compile_result(trio + "rule r<symmetry=rotation> { g[.] => g[a] }\n" + rprog)
               .has_error("invalid symmetry 'rotation'"));
         CHECK(compile_result(trio + "sequence main { mirror(none) }\n").has_error("none"));
     }
@@ -631,7 +631,7 @@ TEST_CASE("sema: variants record the rotation and flip that produced them") {
     // an asymmetric 1x2: symmetry=all keeps identity and the H flip (the V flip
     // of one row is the identity); rotation=90 adds its rotated variants
     compile_result r(prelude +
-        "rule r(symmetry=all, rotation=90) { level[wall floor] => level[floor wall] }\n"
+        "rule r<symmetry=all, rotation=90> { level[wall floor] => level[floor wall] }\n"
         "sequence main { }\n");
     REQUIRE(r.ok);
     std::vector<std::pair<int, mirror>> got;
@@ -646,7 +646,7 @@ rule fill { level[.] => level[floor] }
 sequence main {
     resize(2, 2)
     everywhere fill
-    everywhere (symmetry=horizontal) { level[floor .] => level[* wall] }
+    everywhere <symmetry=horizontal> { level[floor .] => level[* wall] }
 }
 )");
     INFO(r.diags.format_all());
@@ -663,7 +663,7 @@ TEST_CASE("sema: inline rules get every rule check, located at the rule") {
     // checks 6, 8, 18
     CHECK(compile_result(prelude + "sequence main { everywhere { level[lava] => level[floor] } }")
           .has_error("unknown tag value 'lava'"));
-    CHECK(compile_result(prelude + "sequence main { everywhere (symmetry=diagonal) { level[.] => level[floor] } }")
+    CHECK(compile_result(prelude + "sequence main { everywhere <symmetry=diagonal> { level[.] => level[floor] } }")
           .has_error("invalid symmetry 'diagonal'"));
     // the reductivity warning names the rule by its position
     compile_result w(prelude + "sequence main {\n    grow { level[floor] => tiles[1] }\n}");
@@ -780,12 +780,12 @@ TEST_CASE("sema: rule guard scope") {
 TEST_CASE("sema: rule guards are part of the variant dedup key") {
     std::string pre = prelude + "params { k: number = 1 }\n";
     // a one-cell rule's rotations collapse, guard and all
-    compile_result one(pre + "rule r(rotation=all) { tiles[?a] when (a > k) => tiles[.] }\n" + rprog);
+    compile_result one(pre + "rule r<rotation=all> { tiles[?a] when (a > k) => tiles[.] }\n" + rprog);
     REQUIRE(one.ok);
     REQUIRE(one.prog.rules[0].pairs.size() == 1);
     REQUIRE(one.prog.rules[0].pairs[0].guards.size() == 1);
     // variants keep their guard, unchanged
-    compile_result two(pre + "rule r(symmetry=horizontal) { tiles[?a ?b] when (a < b) "
+    compile_result two(pre + "rule r<symmetry=horizontal> { tiles[?a ?b] when (a < b) "
                        "=> tiles[. *] }\n" + rprog);
     REQUIRE(two.ok);
     auto const& pairs = two.prog.rules[0].pairs;

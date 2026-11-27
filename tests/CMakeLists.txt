@@ -13,6 +13,7 @@ add_executable(ls_tests
     test_directives.cpp
     test_masks.cpp
     test_graph_reads.cpp
+    test_parameters.cpp
 )
 
 target_link_libraries(ls_tests PRIVATE ls_lib Catch2::Catch2WithMain)

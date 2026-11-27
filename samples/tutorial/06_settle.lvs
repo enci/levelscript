@@ -27,19 +27,19 @@ layers {
 // When this sequence is run, it will fill the left and right halves of the
 // map with, taking turns until the rule can not longer be applied.
 sequence fill_lr {
-    once(rotation=all) { fill[left . ]  => fill[left left] }
-    once(rotation=all) { fill[right . ] => fill[right right] }
+    once<rotation=all> { fill[left . ]  => fill[left left] }
+    once<rotation=all> { fill[right . ] => fill[right right] }
 }
 
 
 // Where the left and right halves meet, a river is placed.
 // "Statistically" in the middle-ish of the screen :)
-rule place_river (rotation=all) {
+rule place_river <rotation=all> {
     fill[left right] => terrain[river river]
 }
 
 // We will grow marsh around the river
-rule place_marsh (rotation=all) { ordered
+rule place_marsh <rotation=all> { ordered
     terrain[river .] => terrain[river marsh]
     terrain[marsh .] => terrain[marsh marsh]
 }

@@ -47,7 +47,7 @@ rule place_head {
             * * * ]
 }
 
-rule walk(rotation=all) {
+rule walk<rotation=all> {
     algo[H * *] => algo[F H * ]
 }
 
@@ -60,7 +60,7 @@ rule fill_level {
 // We introduce a new wall rule to replace the two previous ones that needed to be
 // called in a specific order. It will first place all the corners and then the
 // side walls, completeting the wall
-rule wall(rotation=all) { ordered
+rule wall<rotation=all> { ordered
     level[
         floor . 
         .     . ]
@@ -84,14 +84,14 @@ rule place_enemies {
 
 // Enemies next to walls are spiders
 // This rule matches a floor tile next to a wall, and an empty tile in the entities layer
-rule spawn_spiders(rotation=all) {
+rule spawn_spiders<rotation=all> {
     level[wall *]     
     entities[* enemy]
     =>
     entities[* spider]
 }
 
-rule spawn_other_enemies(rotation=all) {    
+rule spawn_other_enemies<rotation=all> {    
     entities[enemy]
     =>
     { any // Spawn any of the other enemies, with equal chance

@@ -24,7 +24,7 @@ rule seed {
 }
 
 // Walker moves in a random direction into empty space.
-rule step(rotation=all) {
+rule step<rotation=all> {
     a[head .]
     =>
     a[trail head]

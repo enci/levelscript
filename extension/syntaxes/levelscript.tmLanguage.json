@@ -10,11 +10,27 @@
     { "include": "#pattern-body" },
     { "include": "#variable" },
     { "include": "#attribute" },
+    { "include": "#rule-attributes" },
     { "include": "#operator" },
     { "include": "#number" },
     { "include": "#identifier" }
   ],
   "repository": {
+    "rule-attributes": {
+      "comment": "a rule's attributes, <rotation=all, symmetry=all>: the only '<' that names rotation or symmetry; any other '<' or '>' is an operator, which bracket matching skips (unbalancedBracketScopes)",
+      "name": "meta.attributes.levelscript",
+      "begin": "<(?=\\s*(?:rotation|symmetry)\\b)",
+      "end": ">",
+      "beginCaptures": { "0": { "name": "punctuation.definition.attributes.begin.levelscript" } },
+      "endCaptures":   { "0": { "name": "punctuation.definition.attributes.end.levelscript" } },
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#keyword" },
+        { "include": "#number" },
+        { "match": "=", "name": "keyword.operator.assignment.levelscript" },
+        { "include": "#identifier" }
+      ]
+    },
     "string": {
       "name": "string.quoted.double.levelscript",
       "match": "\"[^\"\\n]*\"?"

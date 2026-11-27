@@ -1,0 +1,12 @@
+// E197: check 31 per instance - two grid parameters bound to one grid.
+// @expect error
+// @expect stderr-contains in rule 'r' with the grids this call passes
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?a: grid of ?T, ?b: grid of T, ?v: T) { a[.] => { all a[v] b[v] } }
+sequence main { resize(1, 1) everywhere r(level, level, F) }

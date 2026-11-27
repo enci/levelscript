@@ -36,7 +36,7 @@ rule seed {
 }
 
 // Grow an arm into the empty cell ahead of a core, in three orientations.
-rule extend(rotation={90, 270}) {
+rule extend<rotation={90, 270}> {
     g[core .]
     =>
     g[*    arm]

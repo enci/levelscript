@@ -3,7 +3,7 @@
 // @expect stderr-contains invalid symmetry
 tag t { a }
 layers { g: grid of t }
-rule r(symmetry=banana) {
+rule r<symmetry=banana> {
     g[.]
     =>
     g[a]

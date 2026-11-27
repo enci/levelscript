@@ -6,5 +6,5 @@ layers {
     rooms: grid of room
     plan:  graph of rooms
 }
-rule r(rotation=all) { plan { ?a -- ?b } => a.rooms = Inn }
+rule r<rotation=all> { plan { ?a -- ?b } => a.rooms = Inn }
 sequence main { resize(2, 2) everywhere r }

@@ -187,7 +187,7 @@ TEST_CASE("parser: the 0.7 count and policy forms are not statements") {
 
 TEST_CASE("parser: an inline rule is always braced") {
     CHECK(parse_fails("sequence main { everywhere g[.] => g[a] }"));
-    CHECK(parse_fails("sequence main { once (symmetry=all) fill }"));
+    CHECK(parse_fails("sequence main { once <symmetry=all> fill }"));
     CHECK(parse_fails("sequence main { everywhere { } }"));
 }
 
@@ -239,7 +239,7 @@ TEST_CASE("parser: an unknown attribute is parsed whole - one diagnostic") {
     // check 7
     for (char const* attrs : {"colour=red", "colour=3", "colour=all", "colour={90, 180}"}) {
         diagnostics diags;
-        parse(std::string("rule r(") + attrs + ") { g[.] => g[a] }\n", "test", diags);
+        parse(std::string("rule r<") + attrs + "> { g[.] => g[a] }\n", "test", diags);
         INFO(attrs);
         REQUIRE(diags.all.size() == 1);
         CHECK(diags.all[0].message.find("unknown rule attribute 'colour'") != std::string::npos);

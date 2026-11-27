@@ -1,0 +1,12 @@
+// E195: check 66 - '.' for a parameter written in a union.
+// @expect error
+// @expect stderr-contains '.' cannot be passed to parameter 'v'
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?v: geo) { level[.] => level[v|W] }
+sequence main { resize(1, 1) everywhere r(.) }

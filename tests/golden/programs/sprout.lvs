@@ -14,7 +14,7 @@ rule plant {
     algo[S]
 }
 
-rule sprout(rotation=all) {
+rule sprout<rotation=all> {
     algo[S .]
     =>
     algo[* S]

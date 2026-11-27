@@ -1,0 +1,12 @@
+// E192: check 65 - one type variable bound to grids of two tagsets.
+// @expect error
+// @expect stderr-contains type variable 'T' of rule 'r' is bound to tagset 'room' already
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?a: grid of ?T, ?b: grid of T) { a[*] => b[*] }
+sequence main { resize(1, 1) everywhere r(rooms, level) }

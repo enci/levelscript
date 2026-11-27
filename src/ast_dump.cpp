@@ -97,8 +97,27 @@ struct printer {
         if (t.weight != 1) close();
     }
 
+    // `(param name type (default e))` per parameter of a signature
+    void signature(std::vector<sig_param> const& ps) {
+        open("signature");
+        for (auto const& p : ps) {
+            std::string t = p.type.is_grid ? "grid of " : "";
+            t += p.type.is_number ? "number" : (p.type.declares ? "?" : "") + p.type.tag;
+            line("(param " + p.name.text + " " + t +
+                 (p.def ? " (default " + expr_str(*p.def) + ")" : "") + at(p.loc) + ")");
+        }
+        close();
+    }
+    std::string args_str(std::vector<op_arg> const& args) const {
+        std::string l;
+        for (auto const& a : args)
+            l += " (arg " + (a.name.empty() ? "" : a.name + " ") + expr_str(*a.value) + ")";
+        return l;
+    }
+
     void rule(rule_decl const& r) {
         open(r.name.text.empty() ? std::string("rule") : "rule " + r.name.text, &r.loc);
+        if (r.has_signature) signature(r.params);
         if (r.symmetry != "none") line("(symmetry " + r.symmetry + ")");
         if (!r.rotation_angles.empty()) {
             std::string s = "(rotation";
@@ -143,17 +162,15 @@ struct printer {
     void statement(program_stmt const& s) {
         std::string guard = s.guard ? " (when " + expr_str(*s.guard) + ")" : "";
         if (s.what == program_stmt::kind::op_call) {
-            std::string l = "(op " + s.op_name;
-            for (auto const& a : s.op_args)
-                l += " (arg " + (a.name.empty() ? "" : a.name + " ") + expr_str(*a.value) + ")";
-            line(l + guard + at(s.loc) + ")");
+            line("(op " + s.op_name + args_str(s.op_args) + guard + at(s.loc) + ")");
             return;
         }
         std::string head = mode_name(s.mode);
         if (s.count)
             head += std::string(s.count_percent ? " (percent " : " (count ") + expr_str(*s.count) + ")";
         if (!s.inline_rule) {
-            line("(" + head + " " + s.rule_name.text + guard + at(s.loc) + ")");
+            line("(" + head + " " + s.rule_name.text +
+                 (s.has_args ? " (call" + args_str(s.args) + ")" : "") + guard + at(s.loc) + ")");
             return;
         }
         open(head, &s.loc);
@@ -188,6 +205,7 @@ struct printer {
         for (auto const& r : ast.rules) rule(r);
         for (auto const& sq : ast.sequences) {
             open("sequence " + sq.name.text, &sq.loc);
+            if (sq.has_signature) signature(sq.params);
             for (auto const& s : sq.stmts) statement(s);
             close();
         }

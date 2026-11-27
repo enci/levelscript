@@ -1,0 +1,12 @@
+// E190: check 64 - a parameter without a default not given.
+// @expect error
+// @expect stderr-contains rule 'r' requires argument 'k'
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?k: room) { rooms[.] => rooms[k] }
+sequence main { resize(1, 1) everywhere r }

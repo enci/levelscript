@@ -1,0 +1,12 @@
+// E193: check 65 - a value where a grid parameter takes a grid.
+// @expect error
+// @expect stderr-contains 'F' is not a declared grid
+tag room { Start, Exit }
+tag geo { F, W }
+layers {
+    rooms: grid of room
+    level: grid of geo
+    n:     grid of number
+}
+rule r(?g: grid of geo) { g[.] => g[F] }
+sequence main { resize(1, 1) everywhere r(F) }

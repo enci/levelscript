@@ -32,7 +32,7 @@ layers {
     items: grid of items
 }
 
-rule wall_between(rotation=90) {
+rule wall_between<rotation=90> {
     zones[?a ?b]
     when (a != b)
     =>
@@ -61,7 +61,7 @@ rule pick_role {
 
 // From the corner, the role spreads over the room's floor: a captured role
 // '?r' is copied into the next floor cell. Walls stop it at the room's edge.
-rule spread_role(rotation=all) {
+rule spread_role<rotation=all> {
     level[floor floor]
     roles[?r .]
     =>
@@ -99,7 +99,7 @@ rule contents { any
     }
 }
 
-rule door(rotation=90) {
+rule door<rotation=90> {
     level[
         *     wall  *
         floor wall  floor

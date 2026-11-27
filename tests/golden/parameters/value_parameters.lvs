@@ -1,0 +1,31 @@
+// @seed=7
+// Section 5.14: value parameters - a tag, and a number with a default - in
+// bare cells, an expression cell, and a rule guard. Arguments are
+// statement-scope expressions, evaluated once per application.
+// @param difficulty=5
+// @expect run-ok
+// @expect grid ents count(N) > 0
+// @expect grid ents count(P) == 0
+
+tag room { Hall, Exit }
+tag ent  { P, N, E }
+layers {
+    rooms: grid of room
+    ents:  grid of ent
+    score: grid of number
+}
+params { difficulty: number = 1 }
+
+rule mark(?kind: room, ?m: ent, ?bonus: number = 1) <rotation=all> {
+    rooms[kind] ents[.]
+    when (bonus > 0)
+    => { all ents[m] score[(bonus * 10)] }
+}
+
+sequence main {
+    resize(6, 4)
+    everywhere { rooms[.] => rooms[Hall] }
+    scatter(2) { rooms[Hall] => rooms[Exit] }
+    scatter(4) mark(Hall, if(difficulty > 3, N, P), difficulty)
+    everywhere mark(kind=Exit, m=E)
+}
