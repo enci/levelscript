@@ -1,5 +1,5 @@
-// Step 1 - The LevelScript script.
-// <- The two slashes start a code comment. Everyting that follows
+// The LevelScript script.
+// <- The two slashes start a code comment. Everything that follows
 // in the line is ignored.  
 
 // A level script always has the same parts:

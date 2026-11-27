@@ -134,7 +134,10 @@ std::vector<layer_view> project_config::views_of(directive_set const& dirs,
     std::vector<layer_view> out;
     for (size_t i = 0; i < grids.size(); ++i) {
         auto const& [name, number] = grids[i];
-        layer_view v{ name, "", i == 0 ? layer_mode::color : layer_mode::shape, true };
+        // A number grid defaults to a ramp, which reads better than a color per
+        // value; the first tag grid is fill and the other tag grids shapes.
+        layer_view v{ name, "", number ? layer_mode::heatmap
+                                       : i == 0 ? layer_mode::color : layer_mode::shape, true };
         if (auto d = dirs.find("view", directive_target::layer, "", name)) {
             v.view = d->value;
             if      (v.view == "fill")   v.mode = layer_mode::color;

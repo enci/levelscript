@@ -363,6 +363,9 @@ struct layer_thumbs {
     std::vector<SDL_Texture*> tex;
     std::vector<int>          tw, th;
     uint64_t                  version{~0ull};
+    bool                      dark{false};         // the theme they were drawn for
+    uint64_t                  sig{0};              // hash of the layers' modes
+    uint32_t                  bg{0};               // the viewport background they were drawn on
     int                       solo{-1};            // layer soloed in the viewport
     std::vector<char>         saved_visible;       // visibility to restore
     layer_thumbs() = default;

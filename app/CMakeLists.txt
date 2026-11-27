@@ -19,7 +19,7 @@ else()
 endif()
 
 add_executable(levelscript-debugger debugger_main.cpp debug_ui.cpp debug_ui_views.cpp
-    project_config.cpp stb_image.cpp
+    project_config.cpp stb_image.cpp stb_image_write.cpp
     ${LS_PLATFORM_SRC}
     ${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp)
 target_link_libraries(levelscript-debugger PRIVATE ls_lib imgui_lib nlohmann_json::nlohmann_json freetype tinyfd)

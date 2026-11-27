@@ -1,4 +1,4 @@
-// Step 3 - batch application. 'everywhere' and 'scatter' collect every match
+// Batch application. 'everywhere' and 'scatter' collect every match
 // from one snapshot of the grid and apply them in a random (shuffled) order.
 // We will use this for the wall and the moss.
 
@@ -14,7 +14,7 @@ rule place_head {
     algo[* * *, * head * , * * * ]
 }
 
-// Same as in tutorial 2
+// Same as in 02_params_and_patterns.lvs
 rule walk(rotation=all) {
     algo[head * *] => algo[floor head * ]
 }

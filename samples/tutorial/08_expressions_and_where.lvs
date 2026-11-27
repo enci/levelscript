@@ -1,4 +1,3 @@
-// Step 5 - conditions.
 // Using the 'where' meta grid we can use expressions that evaluate to true
 // or false. If the expression in the 'where' grid is true for all the cells,
 // the rule applies.
@@ -12,7 +11,8 @@
 tag geometry { wall floor }
 
 layers {
-    zones: grid of number     // @view=text
+    zones: grid of number     // @view=hidden
+    zones_2: grid of number     // @view=hidden
     level: grid of geometry   // @view=fill
 }
 
@@ -30,9 +30,9 @@ rule carve_zones {
 // A diamond-shaped hall in the middle of the map. 'abs(x - width / 2)' is how
 // far a cell is from the middle column; numbers are integers, and '/' drops
 // the remainder.
-rule carve_hall {
+rule diamond {
     level[.]
-    where[ (abs(x - width / 2) + abs(y - height / 2) < height / 3) ]
+    where[ ((abs(x - width / 2) + abs(y - height / 2) < height / 2) && (mod(zones_2, 2) == 0))]
     =>
     level[floor]
 }
@@ -50,8 +50,8 @@ rule seam(rotation=all) {
     level[wall *]
 }
 
-// Zones that touch merge into larger rooms here; step 6 puts walls between
-// all of them.
+// Zones that touch merge into larger rooms here. Walls between all of them
+// would need a rule like 'fill_rest' in numbers_and_partitions.lvs.
 rule fill_rest {
     level[.]
     =>
@@ -60,12 +60,7 @@ rule fill_rest {
 
 sequence main {
     resize(40, 30)
-    bsp(into=zones, min=2, max=4)       // @hold=10
-    everywhere carve_zones              // @hold=10
-    everywhere carve_hall               // @hold=10
-    everywhere seam                     // @hold=10
-    //everywhere fill_rest
+    bsp(into=zones, min=2, max=3)       // @hold=10
+    noise(into=zones_2, lo=0, hi=16, scale=30)
+    everywhere diamond               // @hold=10
 }
-
-// Exercise: make 'seam' three cells wide, with a '*' in the middle of the
-// 'where' pattern, so walls go up only between zones one cell apart.

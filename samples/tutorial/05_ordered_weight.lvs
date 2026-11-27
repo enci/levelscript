@@ -1,28 +1,22 @@
 
-// Step 4 - multiple layers, named tags and more complex rules.
-// The walk now only sketches the cave in an 'algo' grid
-// A second grid, 'level', holds the result.
-// A rule can match in one grid and write another.
-// Named tags can be combined with '|' to match multiple values in one rule.
-// The 'any' statement lets us have multiple possible outputs for a rule, with weights
+// TODO: Write comments here...
 
 // Only what is needed for carving
 // Short names makes it easier to read bigger patterns
 tag algo {							
 	F								// @name=floor
     H								// @name=head
-    //								   ^- names for the visualizer
 }
 
 // Geometry as a separate tag
 tag geometry {
-    floor
-    wall
+    floor   // @color=#969696
+    wall    // @color=#d3d3fb
     // We removed rock for this generator
 }
 
 tag entities {
-    player
+    player  
     bat
     rat
     spider
@@ -121,5 +115,5 @@ sequence main {
 
     // We will also introduce two new functions that operate on the whole grid
     trim()  // trim() will make the grid smaller by removing empty space
-    pad(1)  // pad() will extend the grid in all dirctions
+    pad(1)  // pad() will extend the grid in all directions
 }

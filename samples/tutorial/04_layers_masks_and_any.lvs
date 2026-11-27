@@ -1,4 +1,4 @@
-// Step 4 - multiple layers, named tags and more complex rules.
+// Multiple layers, named tags and more complex rules.
 // The walk now only sketches the cave in an 'algo' grid
 // A second grid, 'level', holds the result.
 // A rule can match in one grid and write another.

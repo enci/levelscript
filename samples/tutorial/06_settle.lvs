@@ -1,4 +1,4 @@
-// Step 8 - cellular automata.
+// Cellular automata.
 
 // 'settle' repeats a batch until a pass changes
 // nothing, and a 'sequence' groups statements so they can be repeated

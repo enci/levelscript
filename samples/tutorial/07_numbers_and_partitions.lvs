@@ -1,4 +1,4 @@
-// Step 6 - partitions and numbers.
+// Partitions and numbers.
 // A 'grid of number' holds integers instead of tag values. 
 // LevelScript provides builtin functions that write into regions (partitions)
 // of the level.
@@ -16,24 +16,10 @@ tag sites { site }
 // value a cell may store. '.' still matches an empty cell.
 layers {
     bsp_zones: grid of number       // @view=fill
-    noise_zones : grid of number    // @view=fill
+    noise_zones : grid of number
     voronoi_zones: grid of number   // @view=fill
     voronoi_sites: grid of sites    // @view=shape
     level: grid of geometry         // @view=fill
-}
-
-// A number in a pattern matches a cell storing that number. 'bsp' numbers its
-// rectangles from 0 in reading order, so zone 0 is always the top-left one.
-rule open_zone_zero {
-    bsp_zones[0] => level[floor]
-}
-
-// '!.' matches any stored number, '0' included.
-rule fill_rest {
-    bsp_zones[!.]
-    level[.]
-    =>
-    level[wall]
 }
 
 // Operations are the built-in statements that are not rules. 'bsp' takes
@@ -52,8 +38,4 @@ sequence main {
 
     // Noise 
     noise(into=noise_zones, lo=1, hi=10, scale=10)           // @hold=30
-
-
-    // everywhere open_zone_zero           // @hold=10    
-    // everywhere fill_rest
 }

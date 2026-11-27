@@ -1,5 +1,7 @@
 #include "debug_ui.hpp"
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <optional> 
 #include <string>
@@ -11,6 +13,10 @@
 static void usage(char const* argv0) {
     std::cerr << "Usage: " << argv0 << " [--seed N] [--entry name] [file.lvs]\n"
               << "  --entry  the sequence to run (default: main)\n"
+              << "  --screenshot out.png  save the window as a PNG and exit; with\n"
+              << "           --theme light|dark|system, --size WxH, --steps N (Step Into\n"
+              << "           N times first), --continue (run to the first breakpoint),\n"
+              << "           --popup menu (the menu, shown open)\n"
               << "  Without a file the window opens empty; open one from there.\n";
 }
 
@@ -18,6 +24,7 @@ int main(int argc, char* argv[]) {
     std::optional<uint64_t> seed;
     std::string path;
     std::string entry = "main";   // a tool convention, changeable in the UI
+    ls::debug_options opts;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -28,6 +35,21 @@ int main(int argc, char* argv[]) {
             seed = (uint64_t)std::strtoull(argv[++i], nullptr, 10);
         } else if (arg == "--entry" && i + 1 < argc) {
             entry = argv[++i];
+        } else if (arg == "--screenshot" && i + 1 < argc) {
+            opts.screenshot = argv[++i];
+        } else if (arg == "--theme" && i + 1 < argc) {
+            opts.theme = argv[++i];
+        } else if (arg == "--size" && i + 1 < argc) {
+            if (std::sscanf(argv[++i], "%dx%d", &opts.width, &opts.height) != 2) {
+                std::cerr << "--size wants WIDTHxHEIGHT\n";
+                return 1;
+            }
+        } else if (arg == "--steps" && i + 1 < argc) {
+            opts.steps = std::atoi(argv[++i]);
+        } else if (arg == "--popup" && i + 1 < argc) {
+            opts.popup = argv[++i];
+        } else if (arg == "--continue") {
+            opts.continue_run = true;
         } else if (arg == "--help" || arg == "-h") {
             usage(argv[0]);
             return 0;
@@ -39,5 +61,5 @@ int main(int argc, char* argv[]) {
             return 1;
         }
     }
-    return ls::run_debug_ui(path, seed, entry);
+    return ls::run_debug_ui(path, seed, entry, opts);
 }

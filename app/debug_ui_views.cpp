@@ -70,8 +70,19 @@ ImU32 tag_color(int tag_id, int value_id,
         auto const& pal = is_dark_theme() ? k_palette_dark : k_palette_light;
         return pal[(value_id + tag_id * 12) % 12];
     }
-    // Number/where cells have no tagset and so no editor-side color to
-    // match - keep the old hash-based fallback for those.
+    // Number cells have no tagset and so no editor-side color to match: each
+    // value gets a color of its own (spec B.8), stepped round the hue wheel by
+    // the golden ratio so consecutive values are far apart and none repeats.
+    if (value_id >= 0) {
+        float hue = std::fmod((float)value_id * 0.618034f + 0.08f, 1.f);
+        float sat = 0.50f + 0.17f * (float)(value_id % 3);
+        float val = 0.84f - 0.10f * (float)((value_id / 3) % 2);
+        float r, g, b;
+        ImGui::ColorConvertHSVtoRGB(hue, sat, val, r, g, b);
+        return IM_COL32((ImU8)(r * 255.f + 0.5f), (ImU8)(g * 255.f + 0.5f),
+                        (ImU8)(b * 255.f + 0.5f), 255);
+    }
+    // Anything else (no value) keeps the hash-based fallback.
     uint32_t h = ((uint32_t)(tag_id + 1) * 2654435761u)
                ^ ((uint32_t)(value_id + 1) * 2246822519u);
     h ^= h >> 16;
@@ -1305,23 +1316,33 @@ static void rebuild_thumbs(script const& sc, debug_run const& run,
     th.th.resize((size_t)n, 0);
     if (w <= 0 || h <= 0) return;
 
-    ImU32 empty = is_dark_theme() ? IM_COL32(48, 48, 52, 255) : IM_COL32(222, 222, 228, 255);
+    // Empty cells are the viewport's own background, so a thumbnail reads as a
+    // small copy of that layer in the viewport.
+    ImU32 empty = cfg.grid_bg_color | IM_COL32(0, 0, 0, 255);
     std::vector<ImU32> px((size_t)w * h);
     for (int li = 0; li < n; ++li) {
         grid g = lv.layer(li);
         palette pal = layer_palette(sc.meta, cfg, sc.meta.layer_id(lv.layer_name(li)));
+        // How the viewport draws this layer: a number grid is a ramp only in Heatmap
+        // mode, else its numbers are ids, colored from the palette like tag values.
+        layer_mode mode = layer_mode::color;
+        for (auto const& lc : cfg.layers)
+            if (lc.name == lv.layer_name(li)) { mode = lc.mode; break; }
+        const bool ramp = g.is_number() && (mode == layer_mode::heatmap || mode == layer_mode::tile);
         int lo = INT_MAX, hi = INT_MIN;
-        if (g.is_number())
+        if (ramp)
             for (int y = 0; y < h; ++y)
                 for (int x = 0; x < w; ++x)
-                    if (!g.is_empty(x, y)) { lo = std::min(lo, g.at(x, y)); hi = std::max(hi, g.at(x, y)); }
+                    if (g.at(x, y) != -1) { lo = std::min(lo, g.at(x, y)); hi = std::max(hi, g.at(x, y)); }
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
                 ImU32& c = px[(size_t)y * w + x];
                 if (g.is_empty(x, y)) { c = empty; continue; }
                 int v = g.at(x, y);
-                if (g.is_number())
-                    c = heatmap_color(hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.5f, 1.f);
+                if (ramp)
+                    c = heatmap_color(hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.f, 1.f) | IM_COL32(0, 0, 0, 255);
+                else if (g.is_number())
+                    c = tag_color(pal.tag_id, v, pal.colors, pal.defaults) | IM_COL32(0, 0, 0, 255);
                 else
                     c = tag_color(pal.tag_id, mask_to_slot(sc.meta, pal.tag_id, v), pal.colors, pal.defaults) |
                         IM_COL32(0, 0, 0, 255);
@@ -1364,9 +1385,17 @@ void draw_layers_window(script const& sc, debug_run const& run, project_config& 
         ImGui::TextDisabled(lv.layer_count() == 0 ? "(no layers)" : "(empty - nothing resized yet)");
         return;
     }
-    if (th.version != run.version) {
+    // The thumbnails bake in theme colors (the tag palette) and the viewport's background,
+    // so a theme change rebuilds them as a new run state does.
+    uint64_t sig = 1469598103934665603ull;   // the layers' modes, as set in this pane
+    for (auto const& lc : cfg.layers) sig = (sig ^ (uint64_t)lc.mode) * 1099511628211ull;
+    if (th.version != run.version || th.dark != is_dark_theme() || th.bg != cfg.grid_bg_color ||
+            th.sig != sig) {
         rebuild_thumbs(sc, run, cfg, renderer, th);
         th.version = run.version;
+        th.dark    = is_dark_theme();
+        th.bg      = cfg.grid_bg_color;
+        th.sig     = sig;
     }
 
     int w = lv.width(), h = lv.height();
@@ -1616,11 +1645,18 @@ void draw_grid_composite(script const& sc, debug_run const& run,
             }
     }
 
+    float       total_w    = cols * cell_px;
+    float       total_h    = rows * cell_px;
+    // A grid smaller than the pane sits in its middle, not in the top-left corner.
+    {
+        ImVec2 avail = ImGui::GetContentRegionAvail();
+        ImVec2 pos   = ImGui::GetCursorPos();
+        ImGui::SetCursorPos({ pos.x + std::max(0.f, std::floor((avail.x - total_w) * 0.5f)),
+                              pos.y + std::max(0.f, std::floor((avail.y - total_h) * 0.5f)) });
+    }
     ImDrawList* dl     = ImGui::GetWindowDrawList();
     ImVec2      origin = ImGui::GetCursorScreenPos();
     bool        show_glyph = cell_px >= 10.f;
-    float       total_w    = cols * cell_px;
-    float       total_h    = rows * cell_px;
 
     // Flat panel background, all layers stacked directly on top of it.
     dl->AddRectFilled(origin, { origin.x + total_w, origin.y + total_h },
@@ -1967,7 +2003,9 @@ void draw_settings_window(project_config& cfg,
                           std::unordered_map<std::string, tile_texture>& tile_textures,
                           SDL_Renderer* renderer, std::string const& ls_path) {
     // Fields stretch with the panel, leaving room for the longest label.
-    float label_w = ImGui::CalcTextSize("Rule Cell Size").x + ImGui::GetStyle().ItemInnerSpacing.x;
+    float label_w = ImGui::GetStyle().ItemInnerSpacing.x;
+    for (char const* l : { "Viewport Zoom", "Rule Cell Size", "Background" })
+        label_w = std::max(label_w, ImGui::CalcTextSize(l).x + ImGui::GetStyle().ItemInnerSpacing.x);
     char zoom_fmt[48];
     std::snprintf(zoom_fmt, sizeof zoom_fmt, "%%.2fx  (%.0f px/cell)", cfg.cell_px());
     ImGui::SetNextItemWidth(-label_w);

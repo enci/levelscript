@@ -16,6 +16,7 @@
 #include <imgui_freetype.h>
 #include <nlohmann/json.hpp>
 #include <stb_image.h>
+#include <stb_image_write.h>
 #include <tinyfiledialogs.h>
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -48,6 +50,90 @@ static void begin_pane(char const* name, ImGuiWindowFlags flags = 0) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, k_pane_rounding);
     ImGui::Begin(name, nullptr, flags);
     ImGui::PopStyleVar();
+}
+
+// ── control bar helpers ───────────────────────────────────────────────────────
+// The control bar sits on the frame (dock gap) color, and its controls come in
+// rounded groups on the panes' own color, like small panes: the idea of the xs
+// and bee editors' top bars, and close to a JetBrains IDE's main toolbar (flat
+// icon buttons that light up on hover, thin dividers inside a group, the run
+// configuration beside the run buttons, tools at the far right).
+
+// The room around a group's controls, inside the group's panel.
+static ImVec2 subpanel_padding() { return { 6.f, 4.f }; }
+
+// Starts a group: its panel is drawn behind the row at the end, once the size
+// is known (a channel split puts the panel under the controls).
+static void begin_subpanel() {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->ChannelsSplit(2);
+    draw->ChannelsSetCurrent(1);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + subpanel_padding().x);
+    ImGui::BeginGroup();
+}
+
+// Ends a group and leaves the cursor after it, one gap on, on the same line.
+static void end_subpanel(ImU32 panel_col) {
+    ImGui::EndGroup();
+    const ImVec2 pad = subpanel_padding();
+    const ImVec2 min = ImGui::GetItemRectMin();
+    const ImVec2 max = ImGui::GetItemRectMax();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->ChannelsSetCurrent(0);
+    draw->AddRectFilled({ min.x - pad.x, min.y - pad.y }, { max.x + pad.x, max.y + pad.y },
+                        panel_col, ImGui::GetStyle().ChildRounding);
+    draw->ChannelsMerge();
+    ImGui::SameLine(0.f, pad.x + ImGui::GetStyle().DockingSeparatorSize);
+}
+
+// A thin divider between clusters of buttons inside a group.
+static void group_divider() {
+    const float h = ImGui::GetFrameHeight();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float x = std::floor(p.x + 4.f);
+    ImVec4 col = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    col.w = 0.18f;
+    ImGui::GetWindowDrawList()->AddLine({ x, p.y + h * 0.2f }, { x, p.y + h * 0.8f },
+                                        ImGui::GetColorU32(col));
+    ImGui::Dummy({ 9.f, h });
+    ImGui::SameLine();
+}
+
+// ── window screenshots ────────────────────────────────────────────────────────
+
+// Reads back what the renderer just drew (call after RenderDrawData, before
+// Present) and writes it as a PNG, cropped to `crop` (physical pixels) when it
+// has an area. Returns "" on success, else an error message.
+static std::string save_screenshot(SDL_Renderer* renderer, std::string const& out_path,
+                                   SDL_Rect crop) {
+    SDL_Surface* raw = SDL_RenderReadPixels(renderer, nullptr);
+    if (!raw) return SDL_GetError();
+    SDL_Surface* surf = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(raw);
+    if (!surf) return SDL_GetError();
+
+    int x0 = 0, y0 = 0, x1 = surf->w, y1 = surf->h;
+    if (crop.w > 0 && crop.h > 0) {
+        x0 = std::clamp(crop.x, 0, surf->w);  x1 = std::clamp(crop.x + crop.w, 0, surf->w);
+        y0 = std::clamp(crop.y, 0, surf->h);  y1 = std::clamp(crop.y + crop.h, 0, surf->h);
+    }
+    const int w = x1 - x0, h = y1 - y0;
+    std::string err;
+    if (w <= 0 || h <= 0) {
+        err = "nothing to capture";
+    } else {
+        std::vector<unsigned char> px((size_t)w * h * 4);
+        for (int y = 0; y < h; ++y) {
+            auto const* src = (unsigned char const*)surf->pixels + (size_t)(y0 + y) * surf->pitch + (size_t)x0 * 4;
+            unsigned char* dst = px.data() + (size_t)y * w * 4;
+            std::copy(src, src + (size_t)w * 4, dst);
+            for (int x = 0; x < w; ++x) dst[x * 4 + 3] = 255;   // a window is opaque
+        }
+        if (!stbi_write_png(out_path.c_str(), w, h, 4, px.data(), w * 4))
+            err = "could not write " + out_path;
+    }
+    SDL_DestroySurface(surf);
+    return err;
 }
 
 // ── script loading ────────────────────────────────────────────────────────────
@@ -331,7 +417,7 @@ static void store_params(project_config& cfg, script const& sc) {
 }
 
 int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_seed,
-                 std::string const& entry) {
+                 std::string const& entry, debug_options const& opts) {
     // The open script; empty until one is opened. Open (button, Ctrl/Cmd+O,
     // a dropped file) replaces it in place.
     std::string path = start_path;
@@ -349,7 +435,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     apply_tag_colors(cfg, sc);
     apply_params(cfg, sc);
     auto window_title = [&] {
-        return path.empty() ? std::string("LevelScript") : "LevelScript - " + path;
+        return std::string("LevelScript");   // the open script's name is in the control bar
     };
 
     // ── prefs (theme + window geometry + seed) -- SDL's per-user location ────
@@ -377,10 +463,12 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
 
     int win_w = 1600, win_h = 960;
     std::optional<int> win_x, win_y;
+    const bool scripted = !opts.screenshot.empty();   // a screenshot run: prefs stay as they were
     std::string theme_str        = "light";
     float       pref_play_fps    = 30.f;
     uint64_t    pref_seed        = 0;
     bool        pref_seed_locked = false;
+    std::vector<std::string> recent;   // recently opened scripts, newest first
     {
         std::ifstream f(prefs_path);
         if (f) {
@@ -394,6 +482,9 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                     auto it = j.find(k);
                     return (it != j.end() && it->is_number()) ? (double)*it : def;
                 };
+                if (auto it = j.find("recent"); it != j.end() && it->is_array())
+                    for (auto const& r : *it)
+                        if (r.is_string() && recent.size() < 10) recent.push_back(r);
                 theme_str     = gets("theme", "light");
                 win_w         = (int)getn("win_w", 1600);
                 win_h         = (int)getn("win_h", 960);
@@ -419,6 +510,9 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     };
     // An explicit --seed always wins; otherwise restore a locked seed from
     // the last session, or roll a fresh one.
+    if (!opts.theme.empty()) theme_str = opts.theme;
+    if (opts.width > 0 && opts.height > 0) { win_w = opts.width; win_h = opts.height; }
+    if (scripted) { win_x.reset(); win_y.reset(); }
     uint64_t seed        = (!fixed_seed && pref_seed_locked) ? pref_seed : make_seed();
     bool     seed_locked = pref_seed_locked;
 
@@ -526,6 +620,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         j["play_fps"]    = play_fps;
         j["seed"]        = seed;
         j["seed_locked"] = seed_locked;
+        j["recent"]      = recent;
         int w, h, x, y;
         SDL_GetWindowSize(window, &w, &h);
         SDL_GetWindowPosition(window, &x, &y);
@@ -583,11 +678,22 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     // Switch this window to another script. A file that fails to compile
     // still opens: the status bar and the Viewport show its errors, and
     // Restart reloads it once it is fixed.
+    // Puts a script first in the recent list (an absolute path, once, at most ten).
+    auto remember_recent = [&](std::string const& p) {
+        std::error_code ec;
+        std::string abs = std::filesystem::absolute(p, ec).string();
+        if (ec || abs.empty()) return;
+        recent.erase(std::remove(recent.begin(), recent.end(), abs), recent.end());
+        recent.insert(recent.begin(), abs);
+        if (recent.size() > 10) recent.resize(10);
+    };
+    if (!scripted && !path.empty()) remember_recent(path);
     auto open_script = [&](std::string const& next) {
         thumbs.reset(cfg);                 // ends a solo before the save below
         store_params(cfg, sc);
         if (!path.empty()) cfg.save(path);
         path = next;
+        remember_recent(path);
         sc = script{};
         sc.path = path;
         sc.entry_name = entry;
@@ -615,7 +721,31 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     // Requests from events and widgets, served between frames (the dialog
     // blocks, and a switch mid-frame would hand half the views the old script).
     bool                       want_browse = false;
+    // Screenshots: the bar asks (want_shot); the file dialog runs between
+    // frames; then, a few frames later so the dialog and menu are gone, the
+    // renderer's output is read back at the end of a frame. --screenshot (see
+    // debug_options) takes a whole-window one after the first frames and quits.
+    enum class shot_kind { none, window, viewport };
+    shot_kind   want_shot = shot_kind::none;      // asked for, no file picked yet
+    shot_kind   shot_todo = shot_kind::none;      // file picked, waiting for its frame
+    int         shot_wait = 0;                    // frames left before it
+    bool        shot_then_quit = false;
+    std::string shot_path;
+    std::string shot_result;                      // the bar's tooltip once saved
+    clock::time_point shot_done_at = clock::now() - std::chrono::hours(1);
+    std::string open_popup = opts.popup;          // a scripted run keeps this popup open
+                                                  // (reopened if a focus change closes it)
+    ImVec4      viewport_rect = {};               // the Viewport pane, logical px: x, y, w, h
+    if (scripted) {
+        shot_path = opts.screenshot;
+        shot_todo = shot_kind::window;
+        shot_wait = 8;
+        shot_then_quit = true;
+        for (int i = 0; i < opts.steps; ++i) run.step_into();
+        if (opts.continue_run) action_continue();
+    }
     std::optional<std::string> want_open;
+    int                        want_theme = -1;   // a theme_mode picked in the bar
 
     // Event-driven redraw: block in SDL_WaitEvent when idle so an untouched
     // window consumes ~0 CPU/GPU. Keep pumping frames while playback runs or
@@ -683,6 +813,33 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         else if (redraw_frames > 0) redraw_frames--;
 
         if (want_browse) { want_browse = false; browse_script(); }
+        if (want_theme >= 0) {
+            cur_theme_mode = (theme_mode)want_theme;
+            want_theme = -1;
+            resolve_theme();
+            apply_theme();
+            save_prefs();
+            redraw_frames = k_cooldown_frames;
+        }
+        if (want_shot != shot_kind::none) {
+            namespace fs = std::filesystem;
+            std::string stem = path.empty() ? "levelscript" : fs::path(path).stem().string();
+            if (want_shot == shot_kind::viewport) stem += "-viewport";
+            std::error_code ec;
+            fs::path dir = path.empty() ? fs::current_path(ec) : fs::path(path).parent_path();
+            std::string start = (dir / (stem + ".png")).string();
+            char const* filters[] = { "*.png" };
+            char const* picked = tinyfd_saveFileDialog("Save screenshot", start.c_str(),
+                                                       1, filters, "PNG image (*.png)");
+            if (picked) {
+                shot_path = picked;
+                if (fs::path(shot_path).extension().empty()) shot_path += ".png";
+                shot_todo = want_shot;
+                shot_wait = 3;
+            }
+            want_shot = shot_kind::none;
+        }
+        if (shot_todo != shot_kind::none) redraw_frames = k_cooldown_frames;
         if (want_open)   { open_script(*want_open); want_open.reset(); }
 
         // A running debug command: a few ms of events per frame, so the
@@ -767,10 +924,15 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         // A fixed-height, no-scrollbar window clips its content unless the
         // height also covers ImGui's own window padding (top + bottom).
-        float bar_pad      = ImGui::GetStyle().WindowPadding.y * 2.f;
         const float status_pad_y = 5.f;   // slimmer than the control bar
         float statusbar_h  = ImGui::GetTextLineHeight() + status_pad_y * 2.f;
-        float controlbar_h = ImGui::GetFrameHeight() + bar_pad;
+        // The groups' panels keep one gap from the window's edges, like the panes.
+        // Its controls are a little taller than the panes' own, as a toolbar's are.
+        const float bar_frame_h = std::round(ImGui::GetFontSize() + 14.f);
+        // One gap above the groups; below them the dock area's own inset is the gap,
+        // so the groups and the panes are as far apart as the panes are.
+        float controlbar_h = bar_frame_h + subpanel_padding().y * 2.f
+                           + ImGui::GetStyle().DockingSeparatorSize;
         viewport->WorkPos.y  += controlbar_h;   // reserve a top strip for the control bar
         viewport->WorkSize.y -= controlbar_h + statusbar_h;   // + a bottom strip for the status bar
         {
@@ -839,54 +1001,148 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         }
 
         // ── control bar (pinned to the top, like the status bar at the bottom) ──
+        // Groups on panels, see control bar helpers.
         {
+            const float gap = ImGui::GetStyle().DockingSeparatorSize;
             ImGui::SetNextWindowPos(viewport->Pos);
             ImGui::SetNextWindowSize({ viewport->Size.x, controlbar_h });
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);   // pinned chrome stays square
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { gap, gap + subpanel_padding().y });
             ImGui::PushStyleColor(ImGuiCol_WindowBg, g_dock_gap);     // top band = frame color
             ImGui::Begin("##ControlBar", nullptr, k_bar_flags);
             ImGui::PopStyleColor();
-            ImGui::PopStyleVar();
-
-            if (logo) {
-                const float side = ImGui::GetFrameHeight();
-                ImGui::Image((ImTextureID)(intptr_t)logo, { side, side });
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("LevelScript " LS_VERSION_STRING);
-                ImGui::SameLine(0.f, 12.f);
-            }
+            ImGui::PopStyleVar(2);
+            // Inside the window the style is back to normal, except what makes
+            // the buttons flat and the groups' rows tight.
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 2.f, ImGui::GetStyle().ItemSpacing.y });
+            ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.7f);   // dimmed, still readable
+            // Every frame in the bar (buttons, combo, fields) is bar_frame_h tall.
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                                { ImGui::GetStyle().FramePadding.x,
+                                  (bar_frame_h - ImGui::GetFontSize()) * 0.5f });
+            const ImU32 panel_col = ImGui::GetColorU32(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
             bool loaded = (bool)sc.gen;   // compiled at least once; else nothing to run
 
-            // Icon button with a hover tooltip carrying the full label and
-            // shortcut. When `active` is true it renders held-down (a "stays
-            // pressed" toggle) by borrowing the button's active color. An
-            // optional icon color tints the button only, not its tooltip.
+            // Flat icon button, as tall as it is wide, with a hover tooltip
+            // carrying the full label and shortcut. When `active` is true it
+            // renders held down (a "stays pressed" toggle) by borrowing the
+            // button's active color. An optional icon color tints the button
+            // only, not its tooltip.
+            const float btn = ImGui::GetFrameHeight();
             auto toolbtn = [&](char const* icon, char const* tip, bool active = false,
-                               ImVec4 const* icon_col = nullptr) {
+                               ImVec4 const* icon_col = nullptr, float width = 0.f) {
                 if (active) {
                     const ImVec4 held = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
                     ImGui::PushStyleColor(ImGuiCol_Button, held);
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, held);
                 }
                 if (icon_col) ImGui::PushStyleColor(ImGuiCol_Text, *icon_col);
-                bool clicked = ImGui::Button(icon, { 28.f, 0.f });
+                // The icon is centered by the glyph's own box: the font's line
+                // metrics leave most icons a pixel or two low.
+                ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.2f);   // icons a size up
+                ImGui::PushID(tip);
+                bool clicked = ImGui::Button("", { width > 0.f ? width : btn, btn });
+                ImGui::PopID();
+                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                unsigned int cp = 0;
+                ImTextCharFromUtf8(&cp, icon, nullptr);
+                const ImFontGlyph* g = ImGui::GetFontBaked()->FindGlyph((ImWchar)cp);
+                ImVec2 at = { lo.x + (hi.x - lo.x - ImGui::CalcTextSize(icon).x) * 0.5f,
+                              lo.y + (hi.y - lo.y - ImGui::GetFontSize()) * 0.5f };
+                if (g) at = { std::round((lo.x + hi.x - (g->X0 + g->X1)) * 0.5f),
+                              std::round((lo.y + hi.y - (g->Y0 + g->Y1)) * 0.5f) };
+                ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), icon);
+                ImGui::PopFont();
                 if (icon_col) ImGui::PopStyleColor();
                 if (active) ImGui::PopStyleColor(2);
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) ImGui::SetTooltip("%s", tip);
                 return clicked;
             };
 
-#ifdef __APPLE__
-            char const* open_tip = "Open a .lvs file (Cmd+O)";
-#else
-            char const* open_tip = "Open a .lvs file (Ctrl+O)";
-#endif
-            if (toolbtn(phosphor::PH_FOLDER_OPEN, open_tip)) want_browse = true;
-            ImGui::SameLine();
-            ImGui::Text("|");
-            ImGui::SameLine();
+            // The logo stands on its own, as tall as the groups' panels. Drawn at
+            // the window's edge rather than as a layout item, so the groups keep
+            // the row's own position.
+            if (logo) {
+                const float  side = bar_frame_h + subpanel_padding().y * 2.f;
+                const ImVec2 min  = { ImGui::GetWindowPos().x + gap, ImGui::GetWindowPos().y + gap };
+                ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)logo, min,
+                                                     { min.x + side, min.y + side });
+                if (ImGui::IsMouseHoveringRect(min, { min.x + side, min.y + side }) &&
+                        ImGui::IsWindowHovered() && GImGui->HoveredIdTimer >= 0.f)
+                    ImGui::SetTooltip("LevelScript " LS_VERSION_STRING);
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + side + gap);
+            }
 
-            // VS Code's debug toolbar: same order, names and keys; green
-            // run/continue, blue stepping, dark red reset/restart.
+            // File: the menu (what doesn't need a button of its own: recent
+            // scripts, screenshots, theme), and Open.
+            begin_subpanel();
+#ifdef __APPLE__
+            char const* open_shortcut = "Cmd+O";
+#else
+            char const* open_shortcut = "Ctrl+O";
+#endif
+            {
+                const bool shot_just_saved =
+                    std::chrono::duration<float>(clock::now() - shot_done_at).count() < 2.5f;
+                if (shot_just_saved) redraw_frames = k_cooldown_frames;
+                ImVec4 ok_col = brand_green(dark_theme);
+                if (toolbtn(shot_just_saved ? phosphor::PH_CHECK : phosphor::PH_LIST,
+                            shot_just_saved ? shot_result.c_str() : "Menu",
+                            false, shot_just_saved ? &ok_col : nullptr))
+                    ImGui::OpenPopup("##menu");
+            }
+            if (open_popup == "menu" && !ImGui::IsPopupOpen("##menu")) {
+                ImGui::OpenPopup("##menu");
+                ImGui::SetNextWindowPos({ ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4.f });
+            }
+            if (ImGui::BeginPopup("##menu")) {
+                namespace fs = std::filesystem;
+                if (ImGui::MenuItem("Open...", open_shortcut)) want_browse = true;
+                if (ImGui::BeginMenu("Open Recent")) {
+                    bool any = false;
+                    for (auto const& r : recent) {
+                        std::error_code ec;
+                        if (!fs::exists(r, ec)) continue;
+                        any = true;
+                        if (ImGui::MenuItem((fs::path(r).filename().string() + "##" + r).c_str()))
+                            want_open = r;
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) ImGui::SetTooltip("%s", r.c_str());
+                    }
+                    if (!any) ImGui::TextDisabled("(none yet)");
+                    ImGui::EndMenu();
+                }
+                ImGui::Separator();
+                if (ImGui::BeginMenu("Save Screenshot")) {
+                    if (ImGui::MenuItem("Whole window...")) want_shot = shot_kind::window;
+                    if (ImGui::MenuItem("Viewport only...", nullptr, false, loaded))
+                        want_shot = shot_kind::viewport;
+                    ImGui::EndMenu();
+                }
+                if (ImGui::BeginMenu("Theme")) {
+                    // Order matches enum theme_mode { system, light, dark }.
+                    static char const* k_theme_names[] = { "System", "Light", "Dark" };
+                    for (int i = 0; i < 3; ++i)
+                        // Applied between frames: this runs inside style pushes,
+                        // and their pops would put the old theme's colors back.
+                        if (ImGui::MenuItem(k_theme_names[i], nullptr, i == (int)cur_theme_mode))
+                            want_theme = i;
+                    ImGui::EndMenu();
+                }
+                ImGui::Separator();
+                ImGui::TextDisabled("LevelScript " LS_VERSION_STRING);
+                ImGui::EndPopup();
+            }
+            ImGui::SameLine(0.f, 0.f);
+            if (toolbtn(phosphor::PH_FOLDER_OPEN,
+                        (std::string("Open a .lvs file (") + open_shortcut + ")").c_str()))
+                want_browse = true;
+            end_subpanel(panel_col);
+
+            // Run: VS Code's debug toolbar - same order, names and keys - with
+            // JetBrains' grouping: run and step, then reset and restart.
+            // Green run/continue, blue stepping, dark red reset/restart.
+            begin_subpanel();
             ImVec4 dbg_run     = brand_green(dark_theme);
             ImVec4 dbg_step    = tool_blue(dark_theme);
             ImVec4 dbg_restart = tool_red(dark_theme);
@@ -918,6 +1174,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                        "Step Out (Shift+F11) - finish the current sequence",
                        dbg_step, can_step))
                 action_step_out();
+            group_divider();
             if (dbgbtn(phosphor::PH_SKIP_BACK,
                        "Reset (R) - reload and stop at the start",
                        dbg_restart, !path.empty()))
@@ -926,26 +1183,33 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                        "Restart (Ctrl+Shift+F5, Shift+R) - reload and run to the first breakpoint",
                        dbg_restart, !path.empty()))
                 action_restart();
-            ImGui::Text("|");
-            ImGui::SameLine();
+            end_subpanel(panel_col);
 
-            if (toolbtn(seed_locked ? phosphor::PH_LOCK : phosphor::PH_LOCK_OPEN,
-                        seed_locked ? "Seed locked - Reset reuses it"
-                                    : "Seed unlocked - Reset picks a new one",
-                        seed_locked)) {
-                seed_locked = !seed_locked;
+            // Run configuration, as JetBrains has it beside the run buttons:
+            // the script, the entry sequence, and the seed a run starts from.
+            begin_subpanel();
+            {
+                // Just the file's name (the full path in the tooltip), cut with an
+                // ellipsis when long. The window's title stays "LevelScript".
+                std::string name = path.empty() ? std::string("No script")
+                                                : std::filesystem::path(path).filename().string();
+                const float max_w = 220.f;
+                std::string shown = name;
+                while (shown.size() > 4 && ImGui::CalcTextSize(shown.c_str()).x > max_w)
+                    shown.resize(shown.size() - 1), shown.back() = '.';
+                if (shown != name) shown += "..";
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%s", phosphor::PH_FILE_CODE);
+                ImGui::SameLine(0.f, 6.f);
+                if (path.empty()) ImGui::TextDisabled("%s", shown.c_str());
+                else              ImGui::TextUnformatted(shown.c_str());
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && !path.empty())
+                    ImGui::SetTooltip("%s", path.c_str());
+                ImGui::SameLine(0.f, 4.f);
+                group_divider();
             }
-            ImGui::SameLine();
+            ImGui::BeginDisabled(!loaded);
             ImGui::SetNextItemWidth(140.f);
-            ImGui::InputScalar("##seed", ImGuiDataType_U64, &seed, nullptr, nullptr,
-                               "%08llX", ImGuiInputTextFlags_CharsHexadecimal
-                                       | ImGuiInputTextFlags_CharsUppercase);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Seed, hex (used on the next Reset)");
-            ImGui::SameLine();
-
-            // Entry: any sequence; choosing one restarts the run.
-            ImGui::SetNextItemWidth(160.f);
             if (ImGui::BeginCombo("##entry", sc.entry_name.c_str())) {
                 for (int i = 0; i < sc.gen.sequence_count(); ++i) {
                     bool sel = i == sc.entry;
@@ -958,13 +1222,37 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                 }
                 ImGui::EndCombo();
             }
-            if (ImGui::IsItemHovered())
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
                 ImGui::SetTooltip("Entry - the sequence a run applies");
+            ImGui::EndDisabled();
+            ImGui::SameLine(0.f, 4.f);
+            group_divider();
+            // The seed: a dice for what it is, the value, then the lock.
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", phosphor::PH_DICE_FIVE);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                ImGui::SetTooltip("Seed - the random start of a run");
+            ImGui::SameLine(0.f, 6.f);
+            ImGui::SetNextItemWidth(ImGui::CalcTextSize("DDDDDDDD").x
+                                    + ImGui::GetStyle().FramePadding.x * 2.f + 4.f);
+            ImGui::InputScalar("##seed", ImGuiDataType_U64, &seed, nullptr, nullptr,
+                               "%08llX", ImGuiInputTextFlags_CharsHexadecimal
+                                       | ImGuiInputTextFlags_CharsUppercase);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                ImGui::SetTooltip("Seed, hex (used on the next Reset)");
             ImGui::SameLine();
+            if (toolbtn(seed_locked ? phosphor::PH_LOCK : phosphor::PH_LOCK_OPEN,
+                        seed_locked ? "Seed locked - Reset reuses it"
+                                    : "Seed unlocked - Reset picks a new one",
+                        seed_locked)) {
+                seed_locked = !seed_locked;
+            }
+            end_subpanel(panel_col);
 
-            ImGui::Text("|");
-            ImGui::SameLine();
+            // Animate: one application per tick, at the chosen pace.
+            begin_subpanel();
             ImVec4 anim_col = tool_purple(dark_theme);
+            ImGui::BeginDisabled(!loaded);
             if (toolbtn(playing ? phosphor::PH_PAUSE_CIRCLE : phosphor::PH_PLAY_CIRCLE,
                         playing ? "Stop animating (Space)"
                                 : "Animate (Space) - one application per tick", playing,
@@ -974,44 +1262,22 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                 last_advance = clock::now();
             }
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(100.f);
-            ImGui::SliderFloat("##fps", &play_fps, 0.5f, 30.f, "%.1f fps");
-
+            ImGui::SetNextItemWidth(84.f);
+            ImGui::DragFloat("##fps", &play_fps, 0.1f, 0.5f, 30.f, "%.1f fps",
+                             ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                ImGui::SetTooltip("Animation speed - drag, or double-click to type");
 #ifdef LS_ENABLE_IMGUI_DEMO
-            ImGui::SameLine();
-            ImGui::Text("|");
             ImGui::SameLine();
             ImGui::Checkbox("Demo", &show_demo);
             ImGui::SameLine();
             ImGui::Checkbox("Style", &show_style);
 #endif
-            {
-                // Order matches enum theme_mode { system, light, dark }.
-                static char const* k_theme_icons[] =
-                    { phosphor::PH_MONITOR, phosphor::PH_SUN, phosphor::PH_MOON };
-                static char const* k_theme_names[] = { "System", "Light", "Dark" };
-                int idx = (int)cur_theme_mode;
-                std::string preview = std::string(k_theme_icons[idx]) + " " + k_theme_names[idx];
+            ImGui::EndDisabled();
+            end_subpanel(panel_col);
 
-                const float combo_w = 120.f;
-                ImGui::SameLine(ImGui::GetWindowWidth() - combo_w
-                                - ImGui::GetStyle().WindowPadding.x);
-                ImGui::SetNextItemWidth(combo_w);
-                if (ImGui::BeginCombo("##theme", preview.c_str())) {
-                    for (int i = 0; i < 3; ++i) {
-                        std::string label = std::string(k_theme_icons[i]) + " " + k_theme_names[i];
-                        bool selected = (i == idx);
-                        if (ImGui::Selectable(label.c_str(), selected)) {
-                            cur_theme_mode = (theme_mode)i;
-                            resolve_theme();
-                            apply_theme();
-                            save_prefs();
-                        }
-                        if (selected) ImGui::SetItemDefaultFocus();
-                    }
-                    ImGui::EndCombo();
-                }
-            }
+            ImGui::PopStyleVar(3);
+            ImGui::PopStyleColor();
             ImGui::End();
         }
 
@@ -1020,6 +1286,8 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         // position in layout.ini - independent of the title.
         bool loaded = (bool)sc.gen;
         begin_pane("Viewport###VIEWPORT");
+        viewport_rect = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y,
+                          ImGui::GetWindowSize().x, ImGui::GetWindowSize().y };
         if (loaded) {
             ImGui::BeginChild("##grid", {0.f, 0.f}, false, ImGuiWindowFlags_HorizontalScrollbar);
             draw_grid_composite(sc, run, cfg, tile_textures, cfg.cell_px());
@@ -1058,27 +1326,32 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         }
 #endif
 
-        // The other panes stay empty until a script has compiled.
+        // The other panes say what they will hold until a script has compiled.
         begin_pane("Tags###TAGS");
         if (loaded) draw_tags_window(sc, cfg);
+        else ImGui::TextDisabled("%s", "The script's tags appear here.");
         ImGui::End();
 
         begin_pane("Rule###RULE", ImGuiWindowFlags_HorizontalScrollbar);
         if (loaded) draw_rule_window(sc, run, cfg.mini_px, cfg);
+        else ImGui::TextDisabled("%s", "The rule being applied appears here.");
         ImGui::End();
 
         begin_pane("Program###PROGRAM");
         if (loaded) draw_program_window(sc, run);
+        else ImGui::TextDisabled("%s", "The script's statements appear here.");
         ImGui::End();
 
         ImGui::SetNextWindowSize({260.f, 420.f}, ImGuiCond_FirstUseEver);
         begin_pane("Layers###LAYERS");
         if (loaded) draw_layers_window(sc, run, cfg, renderer, thumbs);
+        else ImGui::TextDisabled("%s", "The grid's layers appear here.");
         ImGui::End();
 
         // An edited param re-runs at once, to the first breakpoint (Restart
         // without the reload), so the viewport follows the value.
         begin_pane("Params###PARAMS");
+        if (!loaded) ImGui::TextDisabled("%s", "The script's @param values appear here.");
         if (loaded && draw_params_window(sc)) {
             // saved at once; a copy, so a layer solo stays live but isn't saved
             store_params(cfg, sc);
@@ -1096,10 +1369,12 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
 
         begin_pane("Profiler###PROFILER");
         if (loaded) draw_profiler_window(sc, run);
+        else ImGui::TextDisabled("%s", "Timings appear here after a run.");
         ImGui::End();
 
         begin_pane("Settings###SETTINGS");
         if (loaded) draw_settings_window(cfg, tile_textures, renderer, path);
+        else ImGui::TextDisabled("%s", "Settings appear once a script is open.");
         ImGui::End();
 
         // ── status bar ──────────────────────────────────────────────────────
@@ -1108,33 +1383,43 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                                       viewport->Pos.y + viewport->Size.y - statusbar_h });
             ImGui::SetNextWindowSize({ viewport->Size.x, statusbar_h });
 
-            // VS Code (Dark+/Light+) style: a saturated bar with white text --
-            // brand green while the script is healthy, red when the last (re)load
-            // failed. The right-hand chip is a darker block carrying the load
-            // status so a failure is hard to miss.
+            // Calm while the script is healthy - the frame's own color, quiet text,
+            // only the load-status chip in the brand green - so that a failed
+            // (re)load, which turns the whole bar a saturated red with white
+            // text and a darker chip, is the one thing that cannot be missed.
             const bool   bar_ok   = sc.ok || path.empty();   // nothing open is not an error
-            const ImVec4 bar_col  = bar_ok ? brand_green(false)                    // #239E54
-                                          : ImVec4(0.780f, 0.180f, 0.180f, 1.f);
-            ImVec4 chip_col = sc.ok ? ImVec4(0.102f, 0.478f, 0.255f, 1.f)   // #1A7A41
-                                    : ImVec4(0.520f, 0.070f, 0.070f, 1.f);
+            const bool   dark     = dark_theme;
+            ImVec4 bar_col  = bar_ok ? g_dock_gap
+                                     : (dark ? ImVec4(0.740f, 0.150f, 0.150f, 1.f)
+                                             : ImVec4(0.780f, 0.150f, 0.150f, 1.f));
+            ImVec4 chip_col = sc.ok ? brand_green(dark, 0.f)                 // no fill at rest
+                                    : ImVec4(0.470f, 0.060f, 0.060f, 1.f);
             // A (re)load blinks the chip twice, fading, so it confirms the
-            // compile even when the status text reads the same as before.
+            // compile even when the status text reads the same as before. A
+            // failed one pulses the whole bar.
             {
                 constexpr float k_blink_s = 0.9f;
                 float t = std::chrono::duration<float>(clock::now() - sc.loaded_at).count();
                 if (t < k_blink_s) {
                     float pulse = 0.5f * (1.f - std::cos(t / k_blink_s * 4.f * 3.14159265f))
                                 * (1.f - t / k_blink_s);
-                    ImVec4 lit = sc.ok ? ImVec4(0.361f, 0.855f, 0.541f, 1.f)   // #5CDA8A
-                                       : ImVec4(0.949f, 0.373f, 0.373f, 1.f);  // #F25F5F
-                    chip_col = { chip_col.x + (lit.x - chip_col.x) * pulse,
-                                 chip_col.y + (lit.y - chip_col.y) * pulse,
-                                 chip_col.z + (lit.z - chip_col.z) * pulse, 1.f };
+                    if (sc.ok) {
+                        chip_col = brand_green(dark, 0.30f * pulse);
+                    } else {
+                        const ImVec4 lit = { 0.949f, 0.373f, 0.373f, 1.f };   // #F25F5F
+                        for (ImVec4* c : { &bar_col, &chip_col })
+                            *c = { c->x + (lit.x - c->x) * pulse, c->y + (lit.y - c->y) * pulse,
+                                   c->z + (lit.z - c->z) * pulse, 1.f };
+                    }
                     redraw_frames = k_cooldown_frames;   // keep drawing until it settles
                 }
             }
-            const ImVec4 text_col = { 1.f, 1.f, 1.f, 1.f };
-            const ImVec4 dim_col  = { 1.f, 1.f, 1.f, 0.78f };
+            ImVec4 base = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+            const ImVec4 text_col = bar_ok ? (sc.ok && !path.empty() ? brand_green(dark)
+                                                                      : ImVec4(base.x, base.y, base.z, 0.75f))
+                                           : ImVec4(1.f, 1.f, 1.f, 1.f);
+            const ImVec4 dim_col  = bar_ok ? ImVec4(base.x, base.y, base.z, 0.75f)
+                                           : ImVec4(1.f, 1.f, 1.f, 0.85f);
             ImGui::PushStyleColor(ImGuiCol_WindowBg, bar_col);
             ImGui::PushStyleColor(ImGuiCol_Text, dim_col);
             ImGui::PushStyleColor(ImGuiCol_TextDisabled, dim_col);
@@ -1262,6 +1547,20 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             (Uint8)(bg.x * 255), (Uint8)(bg.y * 255), (Uint8)(bg.z * 255), 255);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        if (shot_todo != shot_kind::none && --shot_wait <= 0) {
+            SDL_Rect crop = {};   // empty: the whole window
+            if (shot_todo == shot_kind::viewport) {
+                const ImVec2 k = io.DisplayFramebufferScale;
+                crop = { (int)(viewport_rect.x * k.x), (int)(viewport_rect.y * k.y),
+                         (int)(viewport_rect.z * k.x), (int)(viewport_rect.w * k.y) };
+            }
+            std::string err = save_screenshot(renderer, shot_path, crop);
+            shot_result = err.empty() ? "Saved " + shot_path : "Screenshot failed: " + err;
+            if (!err.empty()) std::fprintf(stderr, "%s\n", shot_result.c_str());
+            shot_done_at = clock::now();
+            shot_todo = shot_kind::none;
+            if (shot_then_quit) running = false;
+        }
         SDL_RenderPresent(renderer);
     }
 
@@ -1269,7 +1568,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     thumbs.reset(cfg);   // a solo's hidden layers are not saved as hidden
     store_params(cfg, sc);
     if (!path.empty()) cfg.save(path);
-    save_prefs();
+    if (!scripted) save_prefs();
 
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
@@ -1291,6 +1590,8 @@ static void set_style_metrics() {
     style.WindowRounding = 5.0f;   // tooltips use this, not PopupRounding
     style.GrabRounding  = 5.0f;
     style.DockingSeparatorSize = 6.0f;   // visible gap between docked panes
+    style.HoverDelayNormal     = 0.5f;   // tooltips wait, like an IDE's, instead of
+    style.HoverStationaryDelay = 0.15f;  // flickering as the mouse crosses a toolbar
 
     // No borders: panes are separated by the dock gap instead. Popups and
     // tooltips keep a thin one so they read against any background.

@@ -1,4 +1,4 @@
-// Step 6 - pattern variables and when. '?a' in a pattern captures whatever
+// Pattern variables and when. '?a' in a pattern captures whatever
 // value the cell holds, so a rule can say "two neighboring cells of different
 // zones" without naming any zone. Walls go between the zones, and doors into
 // the walls they share.
