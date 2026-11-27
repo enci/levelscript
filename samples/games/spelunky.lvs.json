@@ -1,5 +1,5 @@
 {
-  "cell_zoom": 1.5,
+  "cell_zoom": 1.25,
   "layers": {
     "back": {
       "tileset": "Platformer"
@@ -13,6 +13,7 @@
       "tileset": "Platformer"
     }
   },
+  "mini_px": 30.0,
   "tilesets": [
     {
       "name": "Platformer",

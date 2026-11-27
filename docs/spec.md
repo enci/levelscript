@@ -1,6 +1,6 @@
 # LevelScript
 
-**Status**: Draft 0.17.2
+**Status**: Draft 0.17.3
 **File extension**: `.lvs`
 **CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to `main` and `--seed` to the root file's `@seed` directive, both tool conventions; section 6, Appendix B)
 **Embedding**: namespace `ls::` (see Appendix A)

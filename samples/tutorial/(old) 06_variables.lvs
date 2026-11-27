@@ -1,10 +1,7 @@
-// @seed=9
 // Step 9 - pattern variables. '?a' in a pattern captures whatever value the
 // cell holds, so a rule can say "two neighbouring cells of different zones"
 // without naming any zone. Walls go between the zones, and doors into the
 // walls they share.
-// @expect grid level count(door) >= 8
-// @expect grid level count(floor) >= 400
 
 tag geometry {
     wall

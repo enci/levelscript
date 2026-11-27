@@ -1,7 +1,31 @@
 {
+  "cell_zoom": 2.299999952316284,
+  "graphs": [
+    "map"
+  ],
   "layers": {
+    "entities": {
+      "mode": "shape",
+      "view": "shape",
+      "visible": false
+    },
+    "level": {
+      "mode": "color",
+      "view": "fill",
+      "visible": false
+    },
+    "rooms": {
+      "mode": "corner",
+      "view": "corner",
+      "visible": false
+    },
     "tiles": {
       "tileset": "Micro"
+    },
+    "zones": {
+      "mode": "border",
+      "view": "border",
+      "visible": false
     }
   },
   "tag_colors": {
