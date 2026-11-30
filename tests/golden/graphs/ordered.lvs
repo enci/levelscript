@@ -2,8 +2,9 @@
 //
 // Sub-rules may name different graphs. Under 'grow', the first sub-rule
 // fires while it has assignments (closing one-cell rooms, which 'rooms'
-// sees); only then does the second (marking unmarked halls, which 'layout'
-// sees). Four steps: two rooms closed, then two of the three halls marked.
+// sees); only then does the second (marking unmarked halls, which 'halls'
+// sees, one node per hall since the rooms between them separate). Four
+// steps: two rooms closed, then two of the three halls marked.
 // Each sub-rule's assignments are collected in turn.
 //
 // @seed=4
@@ -16,7 +17,7 @@ layers {
     level:  grid of algo
     marks:  grid of mark
     rooms:  graph of level(nodes=R, edges=H)
-    layout: graph of level(nodes=R|H)
+    halls:  graph of level(nodes=H)
 }
 
 sequence main {
@@ -24,6 +25,6 @@ sequence main {
     once { level[* * * * * * * * *] => level[R H R R H R H R R] }
     grow(4) { ordered
         rooms  { ?n } when (n.size == 1) => n.level = W
-        layout { ?h } when (h.level is H) when (distance(h, marks[hall]) > 0) => h.marks = hall
+        halls  { ?h } when (h.level is H) when (distance(h, marks[hall]) > 0) => h.marks = hall
     }
 }

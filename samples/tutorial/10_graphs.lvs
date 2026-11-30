@@ -18,7 +18,7 @@ tag geometry {
 layers {
     zones: grid of number     // @view=border
     level: grid of geometry   // @view=fill
-    //level_grapth
+    level_graph: graph of level
 }
 
 // '?a' and '?b' bind the zone ids of two neighboring cells. A binding cell
