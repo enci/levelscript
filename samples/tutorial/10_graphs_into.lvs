@@ -1,0 +1,41 @@
+
+
+// tag room {
+// }
+
+layers {
+    zones: grid of number     // @view=border
+    //level: grid of geometry   // @view=fill
+    zone_graph: graph of zones
+}
+
+rule merge_hubs {
+    zone_graph {?a -- ?b}
+    when(a.degree >=  5)
+    => { all
+        a.zones = (a.value)
+        b.zones = (a.value)
+    }
+}
+
+rule merge_paths {
+    zone_graph {
+        ?a -- ?b
+        ?b -- ?c
+        ?c -- ?d
+    }
+    when(!adjacent(a, d))
+    => { all
+        a.zones = (a.value)
+        b.zones = (a.value)
+        c.
+    }
+}
+
+
+
+sequence main {
+    resize(40, 30)
+    bsp(into=zones, min=5, max=12)  // @hold=10
+    grow(3) merge_hubs
+}

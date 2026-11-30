@@ -490,21 +490,21 @@ static void draw_rule_variant(compiled const& meta, compiled_pair const& pair,
         for (; gi < pair.guards.size() && pair.guards[gi].after == 0; ++gi)
             if (gi < guards.size())
                 pieces.push_back({piece_kind::guard, nullptr,
-                                  ImGui::CalcTextSize(guards[gi].c_str()).x, icon_h, 8.f,
+                                  ImGui::CalcTextSize(guards[gi].c_str()).x, icon_h, dp(8.f),
                                   &guards[gi]});
     }
     for (size_t k = 0; k < pair.lhs.size(); ++k) {
-        add_pat(pair.lhs[k], k ? 8.f : 0.f, false);
+        add_pat(pair.lhs[k], k ? dp(8.f) : 0.f, false);
         for (; gi < pair.guards.size() && pair.guards[gi].after == (int)k + 1; ++gi)
             if (gi < guards.size())
                 pieces.push_back({piece_kind::guard, nullptr,
-                                  ImGui::CalcTextSize(guards[gi].c_str()).x, icon_h, 8.f,
+                                  ImGui::CalcTextSize(guards[gi].c_str()).x, icon_h, dp(8.f),
                                   &guards[gi]});
     }
-    pieces.push_back({piece_kind::arrow, nullptr, icon_w, icon_h, 20.f});
+    pieces.push_back({piece_kind::arrow, nullptr, icon_w, icon_h, dp(20.f)});
     for (size_t k = 0; k < rhs_leaves.size(); ++k) {
-        if (k) pieces.push_back({piece_kind::alt, nullptr, icon_w, icon_h, 10.f});
-        add_pat(*rhs_leaves[k], k ? 10.f : 20.f, true);
+        if (k) pieces.push_back({piece_kind::alt, nullptr, icon_w, icon_h, dp(10.f)});
+        add_pat(*rhs_leaves[k], k ? dp(10.f) : dp(20.f), true);
     }
 
     // pass 1: pack into lines
@@ -1040,9 +1040,9 @@ void draw_profiler_window(script& sc, debug_run const& run) {
         return;
     }
 
-    float  row_h = ImGui::GetTextLineHeight() + 6.f;
+    float  row_h = ImGui::GetTextLineHeight() + dp(6.f);
     ImVec2 p0    = ImGui::GetCursorScreenPos();
-    float  width = std::max(ImGui::GetContentRegionAvail().x, 50.f);
+    float  width = std::max(ImGui::GetContentRegionAvail().x, dp(50.f));
 
     std::vector<profile_seg> segs;
     profile_layout layout{sc, run, (float)(width / total), segs};
@@ -1062,16 +1062,16 @@ void draw_profiler_window(script& sc, debug_run const& run) {
         ImVec2 a{s.x0, p0.y + row_h * (float)s.depth};
         ImVec2 b{std::max(s.x1, s.x0 + 1.f), a.y + row_h - 1.f};   // 1px gap between rows
         ImU32  col = profile_color(layout.color_index[k], dark);
-        dl->AddRectFilled(a, b, col, 2.f);
+        dl->AddRectFilled(a, b, col, dp(2.f));
         if (s.x1 - s.x0 >= 3.f)   // a hairline between neighbours
             dl->AddLine({b.x - 0.5f, a.y}, {b.x - 0.5f, b.y},
                         ImGui::GetColorU32(ImGuiCol_WindowBg));
         if (sc.selected == s.path)
-            dl->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_Text), 2.f, 0, 2.f);
-        float tw = s.x1 - s.x0 - 8.f;
-        if (tw > 16.f) {
-            dl->PushClipRect(a, {b.x - 4.f, b.y}, true);
-            dl->AddText({a.x + 4.f, a.y + 3.f}, contrast_text_color(col), s.label.c_str());
+            dl->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_Text), dp(2.f), 0, dp(2.f));
+        float tw = s.x1 - s.x0 - dp(8.f);
+        if (tw > dp(16.f)) {
+            dl->PushClipRect(a, {b.x - dp(4.f), b.y}, true);
+            dl->AddText({a.x + dp(4.f), a.y + dp(3.f)}, contrast_text_color(col), s.label.c_str());
             dl->PopClipRect();
         }
         if (hovered && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y)
@@ -1166,7 +1166,7 @@ static bool shape_picker(tag_shape& shape, tag_shape def, ImU32 col) {
             ImGui::PushID(i);
             if (i % 5 != 0) ImGui::SameLine();
             bool sel = (int)shape == i;
-            if (ImGui::Selectable("##s", sel, 0, { 26.f, 26.f })) {
+            if (ImGui::Selectable("##s", sel, 0, { dp(26.f), dp(26.f) })) {
                 shape   = (tag_shape)i;
                 changed = true;
                 ImGui::CloseCurrentPopup();
@@ -1174,10 +1174,10 @@ static bool shape_picker(tag_shape& shape, tag_shape def, ImU32 col) {
             ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             ImVec2 m = { (a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f };
             if (i == 0)
-                ImGui::GetWindowDrawList()->AddLine({ m.x - 5.f, m.y }, { m.x + 5.f, m.y },
-                    ImGui::GetColorU32(ImGuiCol_TextDisabled), 1.5f);
+                ImGui::GetWindowDrawList()->AddLine({ m.x - dp(5.f), m.y }, { m.x + dp(5.f), m.y },
+                    ImGui::GetColorU32(ImGuiCol_TextDisabled), dp(1.5f));
             else
-                draw_shape(ImGui::GetWindowDrawList(), m, 8.f, (tag_shape)i, col);
+                draw_shape(ImGui::GetWindowDrawList(), m, dp(8.f), (tag_shape)i, col);
             if (ImGui::IsItemHovered()) {
                 if (i == 0) ImGui::SetTooltip("default (%s)", shape_name(def));
                 else        ImGui::SetTooltip("%s", shape_name((tag_shape)i));
@@ -1425,7 +1425,7 @@ void draw_layers_window(script const& sc, debug_run const& run, project_config& 
             if (!shown)
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             const bool toggled = ImGui::Button(shown ? phosphor::PH_EYE : phosphor::PH_EYE_SLASH,
-                                               { 28.f, 0.f });
+                                               { dp(28.f), 0.f });
             if (!shown) ImGui::PopStyleColor();
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip(shown ? "Hide this layer in the viewport"
@@ -1480,7 +1480,7 @@ void draw_layers_window(script const& sc, debug_run const& run, project_config& 
         bool shown = cfg.graph_shown(gm.name);
         if (!shown)
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        bool toggled = ImGui::Button(shown ? phosphor::PH_EYE : phosphor::PH_EYE_SLASH, { 28.f, 0.f });
+        bool toggled = ImGui::Button(shown ? phosphor::PH_EYE : phosphor::PH_EYE_SLASH, { dp(28.f), 0.f });
         if (!shown) ImGui::PopStyleColor();
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip(shown ? "Hide this graph's overlay in the viewport"
@@ -1886,7 +1886,7 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                         tag_color(pal.tag_id, vid, pal.colors, pal.defaults));
                     ImGui::ColorButton("##s", colf,
                         ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker,
-                        {10.f, 10.f});
+                        {dp(10.f), dp(10.f)});
                     ImGui::SameLine();
                 }
                 if (!lc.visible) ImGui::PushStyleColor(ImGuiCol_Text,
@@ -1941,7 +1941,7 @@ static void draw_mode_combo(layer_mode& mode, bool numeric) {
         if (mi.mode == mode) { current = &mi; break; }
 
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(44.f);
+    ImGui::SetNextItemWidth(dp(44.f));
     bool open = ImGui::BeginCombo("##mode", current->icon);
     if (!open && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", current->name);
     if (open) {
@@ -1961,10 +1961,10 @@ static void draw_mode_combo(layer_mode& mode, bool numeric) {
 static void draw_tileset_combo(std::string& name,
                                std::vector<tileset_config> const& tilesets) {
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(46.f);
+    ImGui::SetNextItemWidth(dp(46.f));
     // Compact preview (first 3 chars) until opened; the list shows full names.
     std::string preview = name.empty() ? "--" : name.substr(0, 3);
-    ImGui::SetNextWindowSizeConstraints({ 130.f, 0.f }, { FLT_MAX, FLT_MAX });
+    ImGui::SetNextWindowSizeConstraints({ dp(130.f), 0.f }, { FLT_MAX, FLT_MAX });
     bool open = ImGui::BeginCombo("##tileset", preview.c_str());
     if (!open && ImGui::IsItemHovered())
         ImGui::SetTooltip("Tileset: %s", name.empty() ? "(none)" : name.c_str());
@@ -1984,8 +1984,8 @@ static void draw_corner_size_combo(corner_size& size) {
     static char const* const k_short[] = { "Nrm", "Sml", "Tny" };
     static char const* const k_full[]  = { "Normal", "Small", "Tiny" };
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(46.f);
-    ImGui::SetNextWindowSizeConstraints({ 90.f, 0.f }, { FLT_MAX, FLT_MAX });
+    ImGui::SetNextItemWidth(dp(46.f));
+    ImGui::SetNextWindowSizeConstraints({ dp(90.f), 0.f }, { FLT_MAX, FLT_MAX });
     bool open = ImGui::BeginCombo("##corner", k_short[(int)size]);
     if (!open && ImGui::IsItemHovered())
         ImGui::SetTooltip("Corner size: %s", k_full[(int)size]);
@@ -2058,10 +2058,10 @@ void draw_settings_window(project_config& cfg,
         // step=0 disables the +/- buttons -- not used as integer UI anywhere else.
         float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f
                    - ImGui::CalcTextSize("W").x - ImGui::GetStyle().ItemInnerSpacing.x;
-        ImGui::SetNextItemWidth(std::max(half, 30.f));
+        ImGui::SetNextItemWidth(std::max(half, dp(30.f)));
         ImGui::InputInt("W##tw", &ts.tile_w, 0, 0);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(std::max(half, 30.f));
+        ImGui::SetNextItemWidth(std::max(half, dp(30.f)));
         ImGui::InputInt("H##th", &ts.tile_h, 0, 0);
 
         std::string abs = resolve_path(ls_path, ts.path);

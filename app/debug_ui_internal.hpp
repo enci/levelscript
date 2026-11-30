@@ -31,6 +31,20 @@ struct SDL_Texture;
 
 namespace ls {
 
+// ── UI scale ──────────────────────────────────────────────────────────────────
+// The display's content scale (125%, 150%, ... in the OS settings). On Windows
+// and Linux SDL hands ImGui physical pixels, so ImGui scales the fonts by this
+// (io.ConfigDpiScaleFonts) while every metric in pixels stays at 1x unless we
+// scale it too. On macOS it is 1: window coordinates are points and the render
+// scale maps them to the Retina pixels. Set from the window's display, updated
+// when the window moves to a display with another scale.
+inline float g_ui_scale = 1.f;
+
+// A length in density-independent pixels (the 1x design size) -> ImGui pixels.
+// Wrap every hand-placed size, gap and width in it; sizes derived from the
+// font or the style (GetFrameHeight, ItemSpacing, ...) are scaled already.
+inline float dp(float v) { return v * g_ui_scale; }
+
 // ── palette helpers ───────────────────────────────────────────────────────────
 
 // Color for a tag value, stable for a given (tag_id, value_id) pair and

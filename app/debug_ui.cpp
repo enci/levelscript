@@ -47,7 +47,7 @@ static constexpr ImGuiWindowFlags k_bar_flags =
 static constexpr float k_pane_rounding = 5.f;
 
 static void begin_pane(char const* name, ImGuiWindowFlags flags = 0) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, k_pane_rounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, dp(k_pane_rounding));
     ImGui::Begin(name, nullptr, flags);
     ImGui::PopStyleVar();
 }
@@ -60,7 +60,7 @@ static void begin_pane(char const* name, ImGuiWindowFlags flags = 0) {
 // configuration beside the run buttons, tools at the far right).
 
 // The room around a group's controls, inside the group's panel.
-static ImVec2 subpanel_padding() { return { 6.f, 4.f }; }
+static ImVec2 subpanel_padding() { return { dp(6.f), dp(4.f) }; }
 
 // Starts a group: its panel is drawn behind the row at the end, once the size
 // is known (a channel split puts the panel under the controls).
@@ -90,12 +90,12 @@ static void end_subpanel(ImU32 panel_col) {
 static void group_divider() {
     const float h = ImGui::GetFrameHeight();
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float x = std::floor(p.x + 4.f);
+    const float x = std::floor(p.x + dp(4.f));
     ImVec4 col = ImGui::GetStyleColorVec4(ImGuiCol_Text);
     col.w = 0.18f;
     ImGui::GetWindowDrawList()->AddLine({ x, p.y + h * 0.2f }, { x, p.y + h * 0.8f },
                                         ImGui::GetColorU32(col));
-    ImGui::Dummy({ 9.f, h });
+    ImGui::Dummy({ dp(9.f), h });
     ImGui::SameLine();
 }
 
@@ -540,9 +540,10 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard
-                    | ImGuiConfigFlags_DockingEnable
-                    | ImGuiConfigFlags_DpiEnableScaleFonts;  // rasterize fonts at display DPI
-    io.ConfigDpiScaleFonts = true;                           // auto-scale fonts per viewport DPI
+                    | ImGuiConfigFlags_DockingEnable;
+    // Fonts follow the monitor's DPI (style.FontScaleDpi, per viewport). Sizes
+    // and padding do NOT: apply_theme() scales those by g_ui_scale.
+    io.ConfigDpiScaleFonts = true;
     // IniFilename is a raw pointer -- ini_path must outlive the ImGui context.
     io.IniFilename = ini_path.c_str();
     // FreeType backend -- crisper rendering, especially at HiDPI.
@@ -572,8 +573,18 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     std::string tab_font_path = find_resource("resources/Roboto-Bold.ttf");
     ImFont* tab_font = tab_font_path.empty() ? nullptr
         : io.Fonts->AddFontFromFileTTF(tab_font_path.c_str(), k_tab_font_size, nullptr, nullptr);
-    // Do NOT call ScaleAllSizes here -- SDL_SetRenderScale already maps logical
-    // pixels to physical pixels, so ScaleAllSizes would double-scale everything.
+    // Style metrics are scaled by g_ui_scale in apply_theme(). That is the
+    // display's content scale, the same factor ImGui scales the fonts by: 1 on
+    // macOS, where SDL_SetRenderScale already maps points to Retina pixels, and
+    // the OS scale (1.5 at 150%) on Windows/Linux, where SDL gives us pixels.
+    auto update_ui_scale = [&] {
+        float s = SDL_GetDisplayContentScale(SDL_GetDisplayForWindow(window));
+        if (s <= 0.f) s = 1.f;
+        bool changed = s != g_ui_scale;
+        g_ui_scale = s;
+        return changed;
+    };
+    update_ui_scale();
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
@@ -586,7 +597,11 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     bool dark_theme = false;
 
     auto apply_theme = [&] {
+        // From a fresh style each time: ScaleAllSizes is lossy and cumulative.
+        // (FontScaleDpi is refreshed by ImGui every frame from the viewport.)
+        ImGui::GetStyle() = ImGuiStyle();
         set_style_metrics();
+        ImGui::GetStyle().ScaleAllSizes(g_ui_scale);
         if (dark_theme) set_dark_theme(); else set_light_theme();
         // Tint the OS title bar / window border to blend with the app. The debugger has
         // no menu bar, so match the dominant window background surface.
@@ -757,6 +772,11 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     auto handle_event = [&](const SDL_Event& ev) {
         ImGui_ImplSDL3_ProcessEvent(&ev);
         if (ev.type == SDL_EVENT_QUIT) running = false;
+        // Moved to a display with another scale, or the OS setting changed.
+        if ((ev.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
+             ev.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED ||
+             ev.type == SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED) && update_ui_scale())
+            apply_theme();
         if (ev.type == SDL_EVENT_SYSTEM_THEME_CHANGED &&
                 cur_theme_mode == theme_mode::system) {
             SDL_SystemTheme t = SDL_GetSystemTheme();
@@ -924,11 +944,11 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         // A fixed-height, no-scrollbar window clips its content unless the
         // height also covers ImGui's own window padding (top + bottom).
-        const float status_pad_y = 5.f;   // slimmer than the control bar
+        const float status_pad_y = dp(5.f);   // slimmer than the control bar
         float statusbar_h  = ImGui::GetTextLineHeight() + status_pad_y * 2.f;
         // The groups' panels keep one gap from the window's edges, like the panes.
         // Its controls are a little taller than the panes' own, as a toolbar's are.
-        const float bar_frame_h = std::round(ImGui::GetFontSize() + 14.f);
+        const float bar_frame_h = std::round(ImGui::GetFontSize() + dp(14.f));
         // One gap above the groups; below them the dock area's own inset is the gap,
         // so the groups and the panes are as far apart as the panes are.
         float controlbar_h = bar_frame_h + subpanel_padding().y * 2.f
@@ -954,7 +974,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             ImGui::SetNextWindowPos(viewport->WorkPos);
             ImGui::SetNextWindowSize(viewport->WorkSize);
             ImGui::SetNextWindowViewport(viewport->ID);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, k_pane_rounding);   // no background; rounds the panes' tab bars
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, dp(k_pane_rounding));   // no background; rounds the panes' tab bars
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0.f, 0.f });
             ImGui::Begin(label, nullptr,
@@ -1015,7 +1035,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             // Inside the window the style is back to normal, except what makes
             // the buttons flat and the groups' rows tight.
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 2.f, ImGui::GetStyle().ItemSpacing.y });
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { dp(2.f), ImGui::GetStyle().ItemSpacing.y });
             ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.7f);   // dimmed, still readable
             // Every frame in the bar (buttons, combo, fields) is bar_frame_h tall.
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
@@ -1040,7 +1060,9 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                 if (icon_col) ImGui::PushStyleColor(ImGuiCol_Text, *icon_col);
                 // The icon is centered by the glyph's own box: the font's line
                 // metrics leave most icons a pixel or two low.
-                ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.2f);   // icons a size up
+                // Icons a size up. PushFont takes the UNSCALED size: GetFontSize()
+                // already includes the DPI scale and would apply it twice.
+                ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f);
                 ImGui::PushID(tip);
                 bool clicked = ImGui::Button("", { width > 0.f ? width : btn, btn });
                 ImGui::PopID();
@@ -1094,7 +1116,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             }
             if (open_popup == "menu" && !ImGui::IsPopupOpen("##menu")) {
                 ImGui::OpenPopup("##menu");
-                ImGui::SetNextWindowPos({ ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4.f });
+                ImGui::SetNextWindowPos({ ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + dp(4.f) });
             }
             if (ImGui::BeginPopup("##menu")) {
                 namespace fs = std::filesystem;
@@ -1193,23 +1215,23 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                 // ellipsis when long. The window's title stays "LevelScript".
                 std::string name = path.empty() ? std::string("No script")
                                                 : std::filesystem::path(path).filename().string();
-                const float max_w = 220.f;
+                const float max_w = dp(220.f);
                 std::string shown = name;
                 while (shown.size() > 4 && ImGui::CalcTextSize(shown.c_str()).x > max_w)
                     shown.resize(shown.size() - 1), shown.back() = '.';
                 if (shown != name) shown += "..";
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextDisabled("%s", phosphor::PH_FILE_CODE);
-                ImGui::SameLine(0.f, 6.f);
+                ImGui::SameLine(0.f, dp(6.f));
                 if (path.empty()) ImGui::TextDisabled("%s", shown.c_str());
                 else              ImGui::TextUnformatted(shown.c_str());
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && !path.empty())
                     ImGui::SetTooltip("%s", path.c_str());
-                ImGui::SameLine(0.f, 4.f);
+                ImGui::SameLine(0.f, dp(4.f));
                 group_divider();
             }
             ImGui::BeginDisabled(!loaded);
-            ImGui::SetNextItemWidth(140.f);
+            ImGui::SetNextItemWidth(dp(140.f));
             if (ImGui::BeginCombo("##entry", sc.entry_name.c_str())) {
                 for (int i = 0; i < sc.gen.sequence_count(); ++i) {
                     bool sel = i == sc.entry;
@@ -1225,16 +1247,16 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
                 ImGui::SetTooltip("Entry - the sequence a run applies");
             ImGui::EndDisabled();
-            ImGui::SameLine(0.f, 4.f);
+            ImGui::SameLine(0.f, dp(4.f));
             group_divider();
             // The seed: a dice for what it is, the value, then the lock.
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", phosphor::PH_DICE_FIVE);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
                 ImGui::SetTooltip("Seed - the random start of a run");
-            ImGui::SameLine(0.f, 6.f);
+            ImGui::SameLine(0.f, dp(6.f));
             ImGui::SetNextItemWidth(ImGui::CalcTextSize("DDDDDDDD").x
-                                    + ImGui::GetStyle().FramePadding.x * 2.f + 4.f);
+                                    + ImGui::GetStyle().FramePadding.x * 2.f + dp(4.f));
             ImGui::InputScalar("##seed", ImGuiDataType_U64, &seed, nullptr, nullptr,
                                "%08llX", ImGuiInputTextFlags_CharsHexadecimal
                                        | ImGuiInputTextFlags_CharsUppercase);
@@ -1262,7 +1284,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                 last_advance = clock::now();
             }
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(84.f);
+            ImGui::SetNextItemWidth(dp(84.f));
             ImGui::DragFloat("##fps", &play_fps, 0.1f, 0.5f, 30.f, "%.1f fps",
                              ImGuiSliderFlags_AlwaysClamp);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
@@ -1297,7 +1319,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             char const* label = "  Open a .lvs file...  ";
             char const* hint  = "or drop one on this window";
             ImVec2 avail = ImGui::GetContentRegionAvail();
-            ImVec2 btn   = { ImGui::CalcTextSize(label).x + 24.f, ImGui::GetFrameHeight() * 1.4f };
+            ImVec2 btn   = { ImGui::CalcTextSize(label).x + dp(24.f), ImGui::GetFrameHeight() * 1.4f };
             float  hint_w = ImGui::CalcTextSize(hint).x;
             float  y = std::max(0.f, (avail.y - btn.y) * 0.45f);
             ImGui::SetCursorPos({ ImGui::GetCursorPosX() + std::max(0.f, (avail.x - btn.x) * 0.5f),
@@ -1333,7 +1355,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         ImGui::End();
 
         begin_pane("Rule###RULE", ImGuiWindowFlags_HorizontalScrollbar);
-        if (loaded) draw_rule_window(sc, run, cfg.mini_px, cfg);
+        if (loaded) draw_rule_window(sc, run, dp(cfg.mini_px), cfg);
         else ImGui::TextDisabled("%s", "The rule being applied appears here.");
         ImGui::End();
 
@@ -1342,7 +1364,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         else ImGui::TextDisabled("%s", "The script's statements appear here.");
         ImGui::End();
 
-        ImGui::SetNextWindowSize({260.f, 420.f}, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize({dp(260.f), dp(420.f)}, ImGuiCond_FirstUseEver);
         begin_pane("Layers###LAYERS");
         if (loaded) draw_layers_window(sc, run, cfg, renderer, thumbs);
         else ImGui::TextDisabled("%s", "The grid's layers appear here.");
@@ -1435,7 +1457,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
             // Each item gets a fixed-width slot sized from a worst-case sample,
             // so changing numbers never shift their neighbours. A value wider
             // than its sample widens its slot rather than overlapping.
-            const float slot_gap = 14.f;
+            const float slot_gap = dp(14.f);
             auto slot = [&](char const* widest, std::string const& text) {
                 float x0 = ImGui::GetCursorPosX();
                 ImGui::TextUnformatted(text.c_str());
