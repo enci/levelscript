@@ -1,3 +1,5 @@
+<img src="docs/img/levelscript.svg" alt="LevelScript icon" width="128" align="right">
+
 # LevelScript
 
 [![Build](https://github.com/enci/levelscript/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/enci/levelscript/actions/workflows/build.yaml)
@@ -87,6 +89,8 @@ Compile errors and warnings go to stderr; a compile error exits with 1.
 
 An interactive window over the same program: step through the generation one
 rule application at a time and watch the layers change.
+
+![The LevelScript debugger stepping through the roguelike sample](docs/img/debugger.png)
 
 ```
 levelscript-debugger [--seed N] [--entry name] [file.lvs]
