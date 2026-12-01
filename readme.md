@@ -1,6 +1,4 @@
-<img src="docs/img/levelscript.svg" alt="LevelScript icon" width="128" align="right">
-
-# LevelScript
+# <img src="docs/img/levelscript.svg" alt="" width="40" valign="middle"> LevelScript
 
 [![Build](https://github.com/enci/levelscript/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/enci/levelscript/actions/workflows/build.yaml)
 [![Release](https://img.shields.io/github/v/release/enci/levelscript)](https://github.com/enci/levelscript/releases/latest)
