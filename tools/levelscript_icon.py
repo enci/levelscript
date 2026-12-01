@@ -51,6 +51,9 @@ THICKNESS = 1.25
 # The .lvs file icon in VS Code's explorer, which is shown tiny among many
 # others: a slimmer ribbon keeps it from dominating the UI.
 FILE_ICON_THICKNESS = 1.0
+# VS Code's own file icons leave a margin inside their 16 px box (about 2 px a
+# side); a full-bleed icon looks oversized next to them.
+FILE_ICON_PADDING = 2 / 16
 
 # Corner radii of the ribbon outline, in cells (0.5 = semicircular band end).
 # Where two corners share an edge too short for both, a piece's explicit
@@ -502,7 +505,8 @@ def main():
 
     ext = ROOT / "extension"
     (ext / "icon.png").write_bytes(rasterize(svg, 128))
-    (ext / "file-icon.svg").write_text(build_svg(flat=True, thickness=FILE_ICON_THICKNESS))
+    (ext / "file-icon.svg").write_text(build_svg(padding=FILE_ICON_PADDING, flat=True,
+                                                    thickness=FILE_ICON_THICKNESS))
 
     win = ROOT / "packaging" / "windows"
     for scale, suffix in ((1, ""), (2, "@2x")):

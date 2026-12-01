@@ -101,12 +101,70 @@ function versionOf(exe: string): string | undefined {
     } catch { return undefined; }
 }
 
+function versionOfAsync(exe: string): Promise<string | undefined> {
+    return new Promise(resolve => {
+        cp.execFile(exe, ['--version'], { timeout: 5000, encoding: 'utf8' }, (err, out) =>
+            resolve(err ? undefined : /(\d+\.\d+\.\d+)/.exec(out)?.[1]));
+    });
+}
+
+// The debugger a run would use, without prompting or storing anything.
+function currentDebugger(): string | undefined {
+    const stored = configured();
+    if (stored && isFile(stored)) return stored;
+    return fromPath() ?? fromKnownLocations();
+}
+
+// Like Python's interpreter indicator: while a .lvs file is active, the status
+// bar shows which debugger version will run it; clicking it picks another.
+function registerStatus(ctx: vscode.ExtensionContext, ours: string) {
+    const item = vscode.window.createStatusBarItem('levelscript.debugger', vscode.StatusBarAlignment.Right, 100);
+    item.name = 'LevelScript Debugger';
+    item.command = 'levelscript.locateDebugger';
+    const versions = new Map<string, Promise<string | undefined>>();   // per exe path
+    let generation = 0;   // drops results of an update a newer one superseded
+
+    async function update() {
+        const editor = vscode.window.activeTextEditor;
+        if (editor?.document.languageId !== 'levelscript') { item.hide(); return; }
+        const mine = ++generation;
+        const exe = currentDebugger();
+        if (!exe) {
+            item.text = '$(warning) LevelScript: no debugger';
+            item.tooltip = 'levelscript-debugger was not found. Click to locate it.';
+            item.show();
+            return;
+        }
+        if (!versions.has(exe)) versions.set(exe, versionOfAsync(exe));
+        const version = await versions.get(exe);
+        if (mine !== generation) return;
+        const mismatch = version !== undefined && version !== ours;
+        item.text = `${mismatch ? '$(warning) ' : ''}LevelScript ${version ?? '?'}`;
+        item.tooltip = new vscode.MarkdownString(
+            `**levelscript-debugger ${version ?? '(unknown version)'}**\n\n\`${exe}\`` +
+            (mismatch ? `\n\nThe extension is ${ours}.` : '') +
+            '\n\nClick to select another debugger.');
+        item.show();
+    }
+
+    ctx.subscriptions.push(
+        item,
+        vscode.window.onDidChangeActiveTextEditor(update),
+        vscode.workspace.onDidOpenTextDocument(update),   // language changed via the picker
+        vscode.workspace.onDidChangeConfiguration(e => {
+            if (e.affectsConfiguration(SETTING)) { versions.clear(); update(); }
+        }),
+    );
+    update();
+}
+
 export function registerDebugger(ctx: vscode.ExtensionContext) {
     // The debugger's own output (load errors, crashes) lands here; it has no
     // window to show them in when the script fails before one opens.
     const output = vscode.window.createOutputChannel('LevelScript');
     const ours: string = ctx.extension.packageJSON.version;
     const warnedFor = new Set<string>();
+    registerStatus(ctx, ours);
 
     async function launch(doc: vscode.TextDocument) {
         // The debugger reads the file from disk.
