@@ -2332,6 +2332,11 @@ struct analyzer {
                                            {"octaves",      arg_kind::int_,  false, false},
                                            {"persistence",  arg_kind::int_,  false, false},
                                            {"normalize",    arg_kind::enum_, false, false}}},
+            {"distance", op_kind::distance, {{"from",         arg_kind::pred,  false, true},
+                                             {"into",         arg_kind::grid,  false, true},
+                                             {"passable",     arg_kind::pred,  false, false},
+                                             {"connectivity", arg_kind::int_,  false, false},
+                                             {"cost",         arg_kind::expr,  false, false}}},
         };
         return table;
     }
@@ -2651,6 +2656,20 @@ struct analyzer {
                 }
                 op.w = mode->w;
             }
+            break;
+        }
+        case op_kind::distance: {   // path's field, written (section 6.14)
+            auto index = [&](std::string_view n) {
+                return (int)(lookup(spec->params, n) - spec->params.data());
+            };
+            auto arg = [&](char const* n) { return bound[(size_t)index(n)]; };
+            op.into_grid = op_number_grid(*arg("into"), spec->name, "into");
+            op.from      = op_pred(*arg("from"), spec->name, "from");
+            if (arg("passable")) op.passable = op_pred(*arg("passable"), spec->name, "passable");
+            if (arg("cost"))     op.cost     = op_num(*arg("cost"), spec->name, "cost", false);
+            assert(index("connectivity") == compiled_op::distance_connectivity);
+            if (!arg("connectivity"))
+                op.int_args.push_back({compiled_op::distance_connectivity, num_lit(4)});
             break;
         }
         }

@@ -323,6 +323,7 @@ char const* stmt_icon(program_stmt const& s, compiled_stmt const& cs) {
     if (s.op_name == "bsp")     return phosphor::PH_SQUARES_FOUR;
     if (s.op_name == "voronoi") return phosphor::PH_POLYGON;
     if (s.op_name == "noise")   return phosphor::PH_WAVES;
+    if (s.op_name == "distance") return phosphor::PH_RULER;
     return phosphor::PH_QUESTION;
 }
 

@@ -1,0 +1,33 @@
+// Showcase (v0.19): 'distance' - path's field, written (section 6.14).
+//
+// A wall with one gap: depth is route length from the door through floor, so
+// the far side is reached only through the gap. Walls are not passable and
+// stay empty; a rule then reads the field to place chests far from the door.
+//
+// @seed=7
+// @expect run-ok
+
+tag geo  { floor, wall }
+tag mark { door, chest }
+layers {
+    level: grid of geo
+    marks: grid of mark
+    depth: grid of number
+}
+rule barrier  { where[ (x == 6 && y != 4) ] => level[wall] }
+rule ground   { level[.] => level[floor] }
+rule the_door { where[ (x == 0 && y == 0) ] => marks[door] }
+rule far_chest {
+    level[floor] marks[.] depth[!.]
+    where[ (depth > 12) ]
+    =>
+    marks[chest]
+}
+sequence main {
+    resize(12, 6)
+    everywhere barrier
+    everywhere ground
+    everywhere the_door
+    distance(from=door, passable=floor, into=depth)
+    scatter(2) far_chest
+}

@@ -88,6 +88,12 @@ export const OPS: { name: string; params: OpParam[]; snippet: string }[] = [
                { name: 'octaves', kind: 'int', positional: false, required: false },
                { name: 'persistence', kind: 'int', positional: false, required: false },
                { name: 'normalize', kind: 'enum', positional: false, required: false, values: ['rank', 'range'] }] },
+    { name: 'distance', snippet: 'distance(from=${1}, into=${2})',
+      params: [{ name: 'from', kind: 'pred', positional: false, required: true },
+               { name: 'into', kind: 'grid', positional: false, required: true },
+               { name: 'passable', kind: 'pred', positional: false, required: false },
+               { name: 'connectivity', kind: 'int', positional: false, required: false, values: ['4', '8'] },
+               { name: 'cost', kind: 'expr', positional: false, required: false }] },
 ];
 
 interface Tok { t: string; owner?: string }   // t: text; owner set on synthetic closers

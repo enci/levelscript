@@ -186,6 +186,7 @@ private:
                         std::vector<char> const& to, std::vector<char> const& pass);
     void run_bsp(compiled_op const& op, long long min, long long max, long long split);
     void run_voronoi(compiled_op const& op);
+    void run_distance(compiled_op const& op, int ndirs);
     void grow_euclidean(int W, int H, uint64_t d, int nsites, std::vector<int> const& site_of,
                         std::vector<char> const& within, std::vector<int>& claim);
     void grow_steps(int W, int H, uint64_t d, int ndirs, std::vector<int> const& site_of,

@@ -1,0 +1,5 @@
+// E201: 'distance' requires 'from=' (section 6.14).
+// @expect error
+// @expect stderr-contains operation 'distance' requires argument 'from='
+layers { depth: grid of number }
+sequence main { resize(4, 4) distance(into=depth) }

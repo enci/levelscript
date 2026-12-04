@@ -1,0 +1,10 @@
+// E200: check 35 - 'distance' writes into a number grid only (section 6.14).
+// @expect error
+// @expect stderr-contains is a tag grid; it takes a number grid
+tag geo { floor }
+tag mark { door }
+layers {
+    level: grid of geo
+    marks: grid of mark
+}
+sequence main { resize(4, 4) distance(from=door, passable=floor, into=level) }

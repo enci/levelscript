@@ -897,6 +897,15 @@ void machine::exec_op(compiled_op const& op) {
         run_voronoi(op);
         return;
 
+    case op_kind::distance: {
+        long long conn = arg[compiled_op::distance_connectivity];
+        if (conn != 4 && conn != 8)
+            warn("distance() connectivity " + std::to_string(conn) +
+                 " is not 4 or 8; treating it as 4");
+        run_distance(op, conn == 8 ? 8 : 4);
+        return;
+    }
+
     case op_kind::noise: {
         long long scale = arg[compiled_op::noise_scale], octaves = arg[compiled_op::noise_octaves];
         long long persistence = arg[compiled_op::noise_persistence];
@@ -1370,6 +1379,82 @@ void machine::run_path(compiled_op const& op, int ndirs) {
     }
     g.back = g.front;
     ++g.version;
+}
+
+// distance(...): path's distance field, written into a number grid.
+//
+// Draw contract: `from` then `passable` row-major, then per-cell `cost` over
+// passable cells; no draw of its own - each distance is unique, so the
+// search order is unobservable. Unreachable and impassable cells are empty.
+void machine::run_distance(compiled_op const& op, int ndirs) {
+    if (grids_.empty() || grids_[0].rows <= 0 || op.into_grid < 0) {
+        warn("distance() before any resize; leaving grids unchanged");
+        return;
+    }
+    int W = grids_[0].cols, H = grids_[0].rows;
+    size_t n = (size_t)W * H;
+
+    std::vector<char> is_from(n), pass(n);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
+            is_from[(size_t)y * W + x] = eval(op.from, x, y) != 0;
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            size_t i = (size_t)y * W + x;
+            bool p;
+            if (op.passable >= 0) {
+                p = eval(op.passable, x, y) != 0;
+            } else {   // path's default: non-empty in at least one layer
+                p = false;
+                for (auto const& g : grids_)
+                    if (g.get(y, x) != g.empty_raw()) { p = true; break; }
+            }
+            pass[i] = p || is_from[i];   // sources always passable
+        }
+
+    std::vector<long long> costv(n, 1);
+    if (op.cost >= 0)
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                size_t i = (size_t)y * W + x;
+                if (!pass[i]) continue;
+                long long cv = eval(op.cost, x, y);
+                costv[i] = cv < 1 ? 1 : cv;
+            }
+
+    if (std::find(is_from.begin(), is_from.end(), 1) == is_from.end()) {
+        warn("distance() found no 'from' cell; writing every cell empty");
+        write_field(op.into_grid, std::vector<int64_t>(n, num_empty));
+        return;
+    }
+
+    // multi-source Dijkstra; costs are >= 1 and at most 2^31 each, so the
+    // 64-bit sum cannot overflow before it saturates on write
+    const long long inf = std::numeric_limits<long long>::max();
+    std::vector<long long> dist(n, inf);
+    using entry = std::pair<long long, int>;
+    std::priority_queue<entry, std::vector<entry>, std::greater<entry>> pq;
+    for (size_t i = 0; i < n; ++i)
+        if (is_from[i]) { dist[i] = 0; pq.push({0, (int)i}); }
+    while (!pq.empty()) {
+        auto [d, i] = pq.top();
+        pq.pop();
+        if (d != dist[i]) continue;   // stale
+        int x = i % W, y = i / W;
+        for (int k = 0; k < ndirs; ++k) {
+            int nx = x + vdx[k], ny = y + vdy[k];
+            if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+            int j = ny * W + nx;
+            if (!pass[j]) continue;
+            long long nd = d + costv[j];
+            if (nd < dist[j]) { dist[j] = nd; pq.push({nd, j}); }
+        }
+    }
+
+    std::vector<int64_t> cells(n, num_empty);
+    for (size_t i = 0; i < n; ++i)
+        if (dist[i] != inf) cells[i] = std::min<long long>(dist[i], INT32_MAX);
+    write_field(op.into_grid, cells);
 }
 
 // path(over=g): the same contract with nodes in place of cells. The cell

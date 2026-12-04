@@ -1,4 +1,4 @@
-// The structural operations of sections 6.11-6.13: bsp, voronoi, noise -
+// The structural operations of sections 6.11-6.14: bsp, voronoi, noise, distance -
 // their guarantees as properties over many seeds, their draw contracts, and
 // the hash primitive they share with path.
 #include "test_support.hpp"
@@ -338,12 +338,43 @@ TEST_CASE("partition: noise and voronoi each take exactly one raw draw") {
     }
 }
 
+// ── distance ─────────────────────────────────────────────────────────────────
+
+TEST_CASE("partition: distance writes route cost from the nearest source") {
+    // the wall is impassable and empty; the right side is reached around it
+    auto lv = generate(stamped(zone_decls, "g", {"s f w f", "f f f f"},
+                               "distance(from=s, passable=(g != w), into=z)"));
+    CHECK(show(lv, "z") == "01.5/1234");
+    // several sources: each cell measures from the nearest
+    auto two = generate(stamped(zone_decls, "g", {"s f f f s"}, "distance(from=s, into=z)"));
+    CHECK(show(two, "z") == "01210");
+    // the default passable is any non-empty cell; an empty cell blocks
+    auto gap = generate(stamped(zone_decls, "g", {"s f . f"}, "distance(from=s, into=z)"));
+    CHECK(show(gap, "z") == "01..");
+    // 8-connectivity and a per-cell entry cost (non-positive treated as 1)
+    auto diag = generate(stamped(zone_decls, "g", {"s f f", "f f f", "f f f"},
+                                 "distance(from=s, into=z, connectivity=8)"));
+    CHECK(show(diag, "z") == "012/112/222");
+    auto cost = generate(stamped(zone_decls, "g", {"s w f"},
+                                 "distance(from=s, into=z, cost=(if(g is w, 3, 0)))"));
+    CHECK(show(cost, "z") == "034");
+}
+
+TEST_CASE("partition: distance takes no draw of its own") {
+    std::string after = "\n    once { where[ (x == 0 && y == 0) ] => r[ (random(0, 1000000)) ] }";
+    for (uint64_t seed = 1; seed <= 5; ++seed) {
+        auto with = generate(sized(6, 6, "distance(from=(x == 0), passable=(y >= 0), into=z)" + after), seed);
+        auto none = generate(sized(6, 6, std::string("resize(6, 6)") + after), seed);
+        CHECK(with["r"].at(0, 0) == none["r"].at(0, 0));
+    }
+}
+
 // ── compile time and warnings ────────────────────────────────────────────────
 
 TEST_CASE("partition: into must be a number grid") {
     // check 35
     for (char const* op : {"bsp(into=g, min=2)", "voronoi(sites=s, into=g)",
-                           "noise(into=g, lo=0, hi=1, scale=2)"})
+                           "noise(into=g, lo=0, hi=1, scale=2)", "distance(from=s, into=g)"})
         CHECK(ts::compile_result(sized(4, 4, op)).has_error("'g' is a tag grid; it takes a number grid"));
     CHECK(ts::compile_result(sized(4, 4, "noise(into=z, lo=0, hi=1, scale=2, normalize=sorted)"))
               .has_error("invalid noise normalize 'sorted'"));
@@ -363,6 +394,9 @@ TEST_CASE("partition: every runtime warning reaches the handler") {
         {"bsp(into=z, min=0)",              "bsp() min 0 is below 1; treating it as 1"},
         {"bsp(into=z, min=1, split=150)",   "bsp() split 150 is outside 0-100; clamping it"},
         {"voronoi(sites=s, into=z)",        "voronoi() found no site cell; writing every cell empty"},
+        {"distance(from=s, into=z)",        "distance() found no 'from' cell; writing every cell empty"},
+        {"distance(from=(x == 0), into=z, connectivity=6)",
+                                            "distance() connectivity 6 is not 4 or 8; treating it as 4"},
         {"noise(into=z, lo=0, hi=9, scale=0)",   "noise() scale 0 is below 1; treating it as 1"},
         {"noise(into=z, lo=0, hi=9, scale=4, octaves=0)", "noise() octaves 0 is below 1"},
         {"noise(into=z, lo=0, hi=9, scale=4, octaves=5)", "noise() octaves 5 exceeds the 3 that scale 4 allows"},
@@ -377,7 +411,7 @@ TEST_CASE("partition: every runtime warning reaches the handler") {
         CHECK(got[0].rfind("w.lvs:12:5: warning: " + std::string(r.message), 0) == 0);
     }
     for (char const* op : {"bsp(into=z, min=1)", "voronoi(sites=s, into=z)",
-                           "noise(into=z, lo=0, hi=1, scale=1)"}) {
+                           "noise(into=z, lo=0, hi=1, scale=1)", "distance(from=s, into=z)"}) {
         auto early = warnings_of(zone_decls + "\nsequence main {\n    " + op + "\n}\n");
         REQUIRE(early.size() == 1);
         CHECK(early[0].find("before any resize; leaving grids unchanged") != std::string::npos);

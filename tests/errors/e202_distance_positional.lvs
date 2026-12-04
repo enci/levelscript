@@ -1,0 +1,9 @@
+// E202: the parameters of 'distance' are named-only (section 6.0).
+// @expect error
+// @expect stderr-contains the parameters of 'distance' are named-only
+tag mark { door }
+layers {
+    marks: grid of mark
+    depth: grid of number
+}
+sequence main { resize(4, 4) distance(door, depth) }

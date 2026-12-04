@@ -1,6 +1,6 @@
 # LevelScript
 
-**Status**: Draft 0.18.0
+**Status**: Draft 0.19.0
 **File extension**: `.lvs`
 **CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to `main` and `--seed` to the root file's `@seed` directive, both tool conventions; section 6, Appendix B)
 **Embedding**: namespace `ls::` (see Appendix A)
@@ -86,7 +86,7 @@ RESERVED_CHARS ::= '[' | ']' | '{' | '}' | '(' | ')' | '<' | '>' | ',' | '='
 
 **Contextual names.** A few grammar terminals are matched by identifier text rather than reserved: the attribute names and values of section 5.6 (`symmetry`, `rotation`, `none`, `horizontal`, `vertical`), and the graph arguments `nodes` and `edges` (section 4.3), which followed by `(` are also built-in functions (section 5.10). They lex as `IDENT` and may also be used as names, since each slot resolves them against its own table.
 
-**Operation names are not keywords.** The built-in operations `resize`, `upscale`, `trim`, `mirror`, `pad`, `path` (section 6.0) are resolved from the operation table, not reserved - like the built-in *functions* of section 5.10, a bare name that is not an operation call is just an identifier. They may be used as tag values, grid names, or params; they resolve as operations only in `op_call` position (section 6).
+**Operation names are not keywords.** The built-in operations `resize`, `upscale`, `trim`, `mirror`, `pad`, `path`, `bsp`, `voronoi`, `noise`, and `distance` (section 6.0) are resolved from the operation table, not reserved - like the built-in *functions* of section 5.10, a bare name that is not an operation call is just an identifier. They may be used as tag values, grid names, or params; they resolve as operations only in `op_call` position (section 6). `distance` also names a built-in function (section 5.10): an operation call is a statement and a function call is part of an expression, so the two never occur in the same position.
 
 **Reserved expression identifiers.** Inside expressions (section 5.8) the bare identifiers `x`, `y`, `width`, `height` are reserved: `x`/`y` denote the current candidate position, `width`/`height` the current grid dimensions. A tag value, grid name, or param named `x`, `y`, `width`, or `height` is a compile error.
 
@@ -104,7 +104,7 @@ A pattern cell is an **expression** (section 5.8). Cells are whitespace-separate
   | *tag* | a tag value (its single bit) |
   | `!`*tag* | tag complement: every bit the tag lacks, empty included (section 4.1) - **match-side only** |
   | *tag* `\|` *tag* ... | tag union (bitwise OR of masks) |
-  | *integer* | a numeric value (for `grid of number`) |
+  | *integer* | a numeric value (for `grid of number`), optionally negative: `-3` |
 
 - **Parenthesized expression** - `( ... )`, which may contain whitespace and uses the full expression grammar (section 5.8). Required for any computed form (comparison, arithmetic, logical, function call, multi-token reads). Example: `( tiles > 5 )`.
 
@@ -469,11 +469,12 @@ pattern_head ::= IDENT | 'where'
 cell_grid    ::= cell_row (row_sep cell_row)*
 row_sep      ::= ',' WS* NEWLINE? | NEWLINE
 cell_row     ::= WS* cell (WS+ cell)* WS*
-cell         ::= '*' | INTEGER | tag_mask | VARIABLE | '(' expr ')'   (* VARIABLE: match side only *)
+cell         ::= '*' | number_lit | tag_mask | VARIABLE | '(' expr ')'   (* VARIABLE: match side only *)
+number_lit   ::= '-'? INTEGER
 tag_mask     ::= mask_atom ('|' mask_atom)*
 mask_atom    ::= '!'? (IDENT | '.')
 ```
-A `tag_mask` is whitespace-free (the cell ends at the next whitespace or comma). A comma inside `( ... )` belongs to the expression; only a comma outside parentheses separates rows. A newline separates rows everywhere in the grid, inside `( ... )` too, so a parenthesized cell is written on one line; one broken across lines is a parse error. `expr` inside `( ... )` follows section 5.8 and may contain whitespace. `tag_mask` (which includes bare `.` and `!.`) and the bare `*` are exactly the mask literals, and a bare `VARIABLE` is a binding cell, valid on the match side only (section 5.11); every other expression must be parenthesized. A pattern head `IDENT` names a grid or a grid parameter (section 5.14), or, on the match side of a grid rule, a graph (a graph pattern, section 5.12). In a number grid, a `tag_mask` that is a single `IDENT` is a number parameter (section 5.14), which stands for its argument's number.
+A `tag_mask` is whitespace-free (the cell ends at the next whitespace or comma). So is a `number_lit`: no whitespace separates `-` from its digits, and `-3` denotes the value of the expression `(-3)` (section 5.8). Operators occur only inside `( ... )`, so a bare `-` before digits is always a sign. A comma inside `( ... )` belongs to the expression; only a comma outside parentheses separates rows. A newline separates rows everywhere in the grid, inside `( ... )` too, so a parenthesized cell is written on one line; one broken across lines is a parse error. `expr` inside `( ... )` follows section 5.8 and may contain whitespace. `tag_mask` (which includes bare `.` and `!.`) and the bare `*` are exactly the mask literals, and a bare `VARIABLE` is a binding cell, valid on the match side only (section 5.11); every other expression must be parenthesized. A pattern head `IDENT` names a grid or a grid parameter (section 5.14), or, on the match side of a grid rule, a graph (a graph pattern, section 5.12). In a number grid, a `tag_mask` that is a single `IDENT` is a number parameter (section 5.14), which stands for its argument's number.
 
 **One-cell patterns in larger pairs.** A 1x1 pattern in a pair whose other patterns are larger is **uplifted**: it stands for the pattern of the pair's size every cell of which is its one cell (section 5.4). There is no sized-pattern syntax; a pair takes its size from the patterns written in full, so at least one pattern of a larger pair is written out.
 
@@ -854,11 +855,11 @@ None of them returns empty. A node target must belong to `n`'s graph (check 53).
 
 **Unreachable is far.** Every real distance is smaller than the graph's node count, and so smaller than `2^30`. The value is part of the language, not an implementation detail: an unreachable node is farther than every reachable one, so `distance(n, t) > k` is true and `distance(n, t) <= k` false for it, and arithmetic on it saturates (section 5.8) instead of wrapping. Test reachability with `reachable`, not with the constant.
 
-**Selectors.** A target may be a **selector**: a one-cell pattern `g[m]` over a grid `g` the module sees or a grid parameter (section 5.14), either the graph's source or any other grid. `m` is a tag mask for a tag grid, or an integer, `.`, `!.`, or a number parameter for a number grid. A node is selected iff at least one cell of its region matches `m` in `g` under the usual cell semantics (mask overlap or number equality, section 4.1). A selector is not an expression and appears nowhere but as a target or the selector argument of `some` and `count` (check 53).
+**Selectors.** A target may be a **selector**: a one-cell pattern `g[m]` over a grid `g` the module sees or a grid parameter (section 5.14), either the graph's source or any other grid. `m` is a tag mask for a tag grid, or an integer (optionally negative: `zones[-1]`), `.`, `!.`, or a number parameter for a number grid. A node is selected iff at least one cell of its region matches `m` in `g` under the usual cell semantics (mask overlap or number equality, section 4.1). A selector is not an expression and appears nowhere but as a target or the selector argument of `some` and `count` (check 53).
 
 ```
 selector      ::= IDENT '[' selector_cell ']'
-selector_cell ::= INTEGER | tag_mask
+selector_cell ::= number_lit | tag_mask         (* number_lit - section 5.3 *)
 ```
 
 ```ls
@@ -994,7 +995,7 @@ Swapping `?a` and `?b` maps the edge, the guard, and the writes onto themselves,
 
 ```
 graph_write ::= IDENT '.' IDENT '=' write_value
-write_value ::= INTEGER | tag_mask | '(' expr ')'
+write_value ::= number_lit | tag_mask | '(' expr ')'   (* number_lit - section 5.3 *)
 ```
 
 `n.g = c` writes `c` into every cell of `n`'s region in grid `g`, which may be any grid, the graph's source included. `n` is a block variable; `g` is a grid, never a graph or a node attribute, which are read-only. `c` is written as a cell of `g`: its type is `g`'s, a bare name resolves first through `g`'s tagset (section 5.8), and what a write-side cell may not hold, it may not hold (checks 15 and 47). As in a cell, a bare `c` is a literal and a computed value is parenthesized, so a variable's value is written `n.g = (v)`. An expression in `c` evaluates once per cell, row-major over the region, with `x`/`y` that cell; each `{ any }` node draws once per application, as in any rule. Writing the source changes the graph later snapshots extract: a region rewritten to a neighbour's value merges with it at the next extraction, and a region written empty leaves the graph.
@@ -1247,6 +1248,7 @@ Every argument is written as an expression (section 6 grammar), and parentheses 
 | `bsp` | `into:grid`, `min:int`, `max:int?`, `split:int?=50` (**all named**) | split the grid into rectangular leaves, writing leaf ids into a number grid (section 6.11) |
 | `voronoi` | `sites:pred`, `into:grid`, `within:pred?`, `metric:enum{euclidean,manhattan,chebyshev}?=euclidean`, `cost:expr?` (**all named**) | partition the cells by nearest site, writing zone ids into a number grid (section 6.12) |
 | `noise` | `into:grid`, `lo:int`, `hi:int`, `scale:int`, `octaves:int?=1`, `persistence:int?=50`, `normalize:enum{rank,range}?=rank` (**all named**) | write gradient noise mapped onto `[lo, hi]` into a number grid (section 6.13) |
+| `distance` | `from:pred`, `into:grid`, `passable:pred?`, `connectivity:int?=4`, `cost:expr?=1` (**all named**) | write each cell's least route cost from the nearest `from` cell into a number grid (section 6.14) |
 
 **Binding: positional vs. named-only.** Each parameter is declared **positional** or **named-only** by convention: positional when its meaning is obvious from the operation and its order (a single argument, or an unmistakable order like width-then-height); named-only when the operation has several same-kind or optional arguments with no self-evident order. So `resize(10, 20)`, `pad(2)`, `mirror(horizontal)` read clean without names, while `path(from=..., to=..., ...)` is named throughout. A positional parameter may also be supplied by name; a named-only parameter supplied positionally is an error.
 
@@ -1326,7 +1328,7 @@ Parameters (section 6.0):
 - `connectivity : int?` (optional, default `4`) - 4- or 8-neighbour grid adjacency; any other value is treated as `4`, with a runtime warning (section 7.4). Ignored when `over` is a graph.
 - `cost : expr?` (optional, default `1`) - per-step weight at the entered cell. Default 1 is breadth-first (uniform shortest path); a non-constant cost is weighted (Dijkstra). Non-positive cost is treated as 1. Over a graph every edge costs 1, and a `cost` argument is a kind error (check 35); weighted graph routes are deferred (section 9).
 
-Semantics: the route is the minimum-total-cost sequence of adjacent traversable cells from a `from` cell to the nearest `to` cell, **overwriting** `into` on the route cells. Ties break deterministically by seed (section 7.2). If no `to` is reachable (including an empty `from` or `to` set), `path` is a **no-op and emits a warning** (like `trim` on empty content, section 7.4), not an error. It writes only the route and exposes no distance field. Because a grid is an implicit graph, `path` also underlies connectivity guarantees, corridor carving, and room-linking; it generalizes to explicit graphs through `over`.
+Semantics: the route is the minimum-total-cost sequence of adjacent traversable cells from a `from` cell to the nearest `to` cell, **overwriting** `into` on the route cells. Ties break deterministically by seed (section 7.2). If no `to` is reachable (including an empty `from` or `to` set), `path` is a **no-op and emits a warning** (like `trim` on empty content, section 7.4), not an error. It writes only the route; the field it searches is written by `distance` (section 6.14). Because a grid is an implicit graph, `path` also underlies connectivity guarantees, corridor carving, and room-linking; it generalizes to explicit graphs through `over`.
 
 **Routing over a graph.** With `over=g`, `path` routes over the nodes and edges of `g`, extracted from the stack as the statement runs (section 4.3):
 
@@ -1593,6 +1595,47 @@ Both products are computed exactly (wider than 64 bits where needed).
 
 **Draw contract.** A `noise` statement consumes **exactly one raw draw**, taken after its `int` arguments evaluate; every gradient is a hash of it. A zero-sized stack writes nothing, with a runtime warning.
 
+### 6.14 `distance(...)`
+
+Writes each cell's **distance** from the nearest `from` cell into a number grid: the least total cost of a route of adjacent passable cells, measured as `path` measures it (section 6.6). This is the field `path` searches and does not write; rules read it with ordinary same-position reads. The graph function `distance(n, t)` (section 5.12) measures the same thing between the nodes of a graph, one node at a time; the operation measures it over the cells of the grid and writes every cell.
+
+```ls
+tag geo  { floor }
+tag mark { door, chest }
+layers {
+    level: grid of geo
+    marks: grid of mark
+    depth: grid of number
+}
+rule far_chest {
+    level[floor] marks[.]
+    where[ (depth > 20) ]
+    =>
+    marks[chest]
+}
+sequence main {
+    // ... carve floor, place a door ...
+    distance(from=door, passable=floor, into=depth)
+    scatter(3) far_chest
+}
+```
+
+Parameters (section 6.0, all named):
+- `from : pred` (required) - the source cells, each at distance 0; several are allowed.
+- `into : grid` (required) - a number grid (check 35). Every cell is overwritten.
+- `passable : pred?` (optional, default: any non-empty cell) - the cells a route may enter, with `path`'s default (section 6.6). `from` cells are always passable.
+- `connectivity : int?` (optional, default `4`) - 4- or 8-neighbour adjacency; any other value is treated as `4`, with a runtime warning (section 7.4).
+- `cost : expr?` (optional, default `1`) - the per-step weight at the entered cell, as for `path`. Non-positive cost is treated as 1.
+
+**Semantics.** A cell's distance is the least total cost of a route of adjacent passable cells from any `from` cell to it, charging each entered cell's `cost`; a `from` cell's distance is `0`. With the default `cost`, it is the number of steps. `into` receives each reachable cell's distance, summed with saturating arithmetic (section 5.8), and empty at every other cell: outside `passable`, and wherever no `from` cell reaches. Predicates resolve as `path`'s do (section 6.6). With no `from` cell at all, every cell is empty, with a runtime warning. A zero-sized stack writes nothing, with a runtime warning.
+
+**Unreachable is empty.** The function `distance(n, t)` must return a number, so it returns `2^30` for an unreachable target (section 5.12). A grid can hold no value, so the operation leaves an unreachable cell empty, as `voronoi` leaves a cell no site reaches (section 6.12). An empty number cell reads as `0` in arithmetic and comparison (section 5.8), the distance of a `from` cell, so a test that holds at `0` also holds where nothing is reachable. `where[ (depth > 20) ]` leaves unreachable cells out, but `where[ (depth < 3) ]` takes them in. To test reachable cells only, match `depth[!.]` alongside the condition, or write `where[ (depth != . && depth < 3) ]`.
+
+**Draw contract.** `distance` takes no draw of its own: a cell's distance is unique, so there is no tie to break.
+1. `from` and `passable` each evaluate in one row-major pass over the current extents, in that order; a `random` in either draws in that order.
+2. `cost` evaluates once per passable cell, row-major, and is clamped to at least 1.
+3. The distances are a pure function of the predicates and the costs, so, as for `path`, the search algorithm is unobservable.
+
 ---
 
 ## 7. Execution model
@@ -1655,7 +1698,7 @@ The compiler must reject:
 32. **Unknown operation.** An `op_call` (section 6.0) whose name is not in the operation table.
 33. **Operation argument arity/binding.** More positional arguments than the operation's positional parameters; a named-only parameter supplied positionally; a named argument preceding a positional one; or a parameter supplied both positionally and by name.
 34. **Missing required operation argument.** A required parameter not supplied.
-35. **Operation argument kind / enum.** An argument whose kind does not match the parameter (e.g. `grid` given a non-grid; `graph` given a non-graph, such as a grid in `path`'s `over`; `cost` given to `path` with a graph `over`; a tag grid where an operation requires a number grid - the `into` of `bsp`, `voronoi`, and `noise`; `cost` given to `voronoi` under `metric=euclidean`; or an expression that is not a single name where a name is required); an `enum` value outside its set (`mirror` axis not in {horizontal, vertical}, `voronoi` metric, `noise` normalize); or an ambiguous bare-tag `pred` (no layer the module sees, or more than one, could hold the tag - section 6.6), which includes a bare value parameter whose type is a type variable (section 5.14).
+35. **Operation argument kind / enum.** An argument whose kind does not match the parameter (e.g. `grid` given a non-grid; `graph` given a non-graph, such as a grid in `path`'s `over`; `cost` given to `path` with a graph `over`; a tag grid where an operation requires a number grid - the `into` of `bsp`, `voronoi`, `noise`, and `distance`; `cost` given to `voronoi` under `metric=euclidean`; or an expression that is not a single name where a name is required); an `enum` value outside its set (`mirror` axis not in {horizontal, vertical}, `voronoi` metric, `noise` normalize); or an ambiguous bare-tag `pred` (no layer the module sees, or more than one, could hold the tag - section 6.6), which includes a bare value parameter whose type is a type variable (section 5.14).
 36. **Operation value constraint.** Retired in 0.9.2: out-of-range `resize`, `upscale`, and `pad` values are handled at run time, with a warning (sections 6.1, 6.2, 6.5, 7.4).
 37. **Mode on a sequence.** `scatter`, `everywhere`, or `grow` applied to a sequence (section 6.10).
 38. **Sequence cycle.** A sequence that applies itself, directly or through other sequences.
@@ -1709,12 +1752,13 @@ Every warning goes to the generator's warning handler (Appendix A), formatted li
 - `upscale(...)` with a factor below 1; the factor is treated as 1 (section 6.2).
 - `pad(...)` with a margin below 0; the margin is treated as 0 (section 6.5).
 - A count below 0, treated as 0, or a `scatter` percentage above 100, treated as 100 (section 6).
-- `path(...)` with a `connectivity` other than 4 or 8; it is treated as 4 (section 6.6).
+- `path(...)` or `distance(...)` with a `connectivity` other than 4 or 8; it is treated as 4 (sections 6.6 and 6.14).
 - `path(...)` with no reachable route, or an empty `from`/`to` set (section 6.6); `path` before any `resize` (zero-sized stack).
 - `bsp(...)` with `min` below 1, treated as 1; or `split` outside 0-100, clamped (section 6.11).
 - `voronoi(...)` with no site cell, writing every cell empty (section 6.12).
+- `distance(...)` with no `from` cell, writing every cell empty (section 6.14).
 - `noise(...)` with `scale` below 1, treated as 1; `octaves` below 1, treated as 1, or more than `scale` allows, the excess dropped; `persistence` outside 0-100, clamped; or `hi` below `lo`, every cell `lo` (section 6.13).
-- `bsp`, `voronoi`, or `noise` on a zero-sized stack, writing nothing (sections 6.11-6.13).
+- `bsp`, `voronoi`, `noise`, or `distance` on a zero-sized stack, writing nothing (sections 6.11-6.14).
 
 ---
 
@@ -1827,7 +1871,7 @@ Deferred, in rough priority order:
 
 **Graphs beyond views.** The reason for the language's forward-looking design (and its name making room for more than grids). Graph layers are read-only views extracted from grids (section 4.3), read through node variables and graph names (section 5.12). Graph rules (section 5.13) write node state. Deferred beyond that: rewriting the topology itself, adding or removing nodes and edges (mission graphs generated first and laid out after); edge state, which a connector region shared by several edges makes ambiguous to write; chained edge lines (`?a -- ?b -- ?c`); a bound on graph-block size, whose matching cost grows with it; boundary writes between two nodes, `between(a, b).g = c`, which would let a graph rule write the cells that separate two nodes (opening a wall between two rooms not yet connected); bindable edges, read like nodes (`e.level is door`); directed and labelled edges; and weighted routing over a graph, a per-node `cost` for `path`'s `over=` (section 6.6). Selection by an extreme is limited to `farthest` (section 5.12), over a set given as a target; a set defined by a node condition, such as degree, is not yet an argument, and other extremes, such as the largest room, have no form yet.
 
-**The structural-operation family.** `path` was the first of a family conforming to the section 6.0 envelope (predicate/grid arguments in, result written into a grid, seeded, table-resolved); `bsp`, `voronoi`, and `noise` (sections 6.11-6.13) followed. Still deferred: flood-fill regions, MST/room-linking, and a full distance field. The graph-generalizable members - `path`, MST, distance - share the `over` seam; `bsp`, `voronoi`, and `noise` are grid-native. `noise` may gain a `kind` (simplex) once that algorithm is pinned as exactly as its gradient noise. Each is a table row plus an executor; none needs a grammar change.
+**The structural-operation family.** `path` was the first of a family conforming to the section 6.0 envelope (predicate/grid arguments in, result written into a grid, seeded, table-resolved); `bsp`, `voronoi`, `noise`, and `distance` (sections 6.11-6.14) followed. Still deferred: flood-fill regions and MST/room-linking. The graph-generalizable members - `path`, MST, `distance` - share the `over` seam: `distance(over=g)` would stamp each node's distance over its region, the field `distance(n, t)` reads one node at a time. `distance` may also gain a signed form, negative inside the `from` region; open are whether the first inside ring is `0` or `-1`, and whether inside distance runs through inside cells only. `bsp`, `voronoi`, and `noise` are grid-native. `noise` may gain a `kind` (simplex) once that algorithm is pinned as exactly as its gradient noise. Each is a table row plus an executor; none needs a grammar change.
 
 **Templates.** Named constant grids stamped by rules (`template Vault3x3 { ... }`). Modules (section 2.6) are their distribution mechanism: a Spelunky-style chunk library is a module of templates.
 
@@ -1896,7 +1940,7 @@ A single PRNG stream (`mt19937_64` in the reference implementation), seeded from
 4. **Candidate ordering** draws next: the pass's seeded shuffle (batch modes and `settle` sweeps) or the single uniform pick (step modes), per section 10.4; in an `any` body, the weighted shuffle or the weighted pick (below).
 5. **At application**: one draw per `{ any }` node on the resolved write path, outer before inner, earlier sibling first (a single-item `{ any }` still draws, section 5.2); then write-cell expressions, row-major per resolved leaf (over the region, for a graph write).
 6. **`path` statements** follow the section 6.6 draw contract: predicate passes (`from`, `to`, `passable`), per-cell `cost` (grid routes only), exactly one tie-key draw, then the start-to-goal `write` stamps.
-7. **`bsp`, `voronoi`, and `noise` statements** follow their draw contracts (sections 6.11-6.13): `bsp`'s per-node draws in pre-order; `voronoi`'s predicate passes (`sites`, `within`), per-cell `cost` under a step metric, then one tie-key draw; `noise`'s one raw draw.
+7. **`bsp`, `voronoi`, `noise`, and `distance` statements** follow their draw contracts (sections 6.11-6.14): `bsp`'s per-node draws in pre-order; `voronoi`'s predicate passes (`sites`, `within`), per-cell `cost` under a step metric, then one tie-key draw; `noise`'s one raw draw; `distance`'s predicate passes (`from`, `passable`) and per-cell `cost`, with no draw of its own.
 
 A sequence application (section 6.10) adds no draw sites: its body statements draw per items 2-7 as each one is reached, and the stability check draws nothing.
 
