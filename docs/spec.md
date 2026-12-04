@@ -1,6 +1,6 @@
 # LevelScript
 
-**Status**: Draft 0.19.0
+**Status**: Draft 0.20.0
 **File extension**: `.lvs`
 **CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to `main` and `--seed` to the root file's `@seed` directive, both tool conventions; section 6, Appendix B)
 **Embedding**: namespace `ls::` (see Appendix A)
@@ -86,7 +86,7 @@ RESERVED_CHARS ::= '[' | ']' | '{' | '}' | '(' | ')' | '<' | '>' | ',' | '='
 
 **Contextual names.** A few grammar terminals are matched by identifier text rather than reserved: the attribute names and values of section 5.6 (`symmetry`, `rotation`, `none`, `horizontal`, `vertical`), and the graph arguments `nodes` and `edges` (section 4.3), which followed by `(` are also built-in functions (section 5.10). They lex as `IDENT` and may also be used as names, since each slot resolves them against its own table.
 
-**Operation names are not keywords.** The built-in operations `resize`, `upscale`, `trim`, `mirror`, `pad`, `path`, `bsp`, `voronoi`, `noise`, and `distance` (section 6.0) are resolved from the operation table, not reserved - like the built-in *functions* of section 5.10, a bare name that is not an operation call is just an identifier. They may be used as tag values, grid names, or params; they resolve as operations only in `op_call` position (section 6). `distance` also names a built-in function (section 5.10): an operation call is a statement and a function call is part of an expression, so the two never occur in the same position.
+**Operation names are not keywords.** The built-in operations `resize`, `upscale`, `trim`, `mirror`, `pad`, `path`, `bsp`, `voronoi`, `noise`, `distance`, and `clear` (section 6.0) are resolved from the operation table, not reserved - like the built-in *functions* of section 5.10, a bare name that is not an operation call is just an identifier. They may be used as tag values, grid names, or params; they resolve as operations only in `op_call` position (section 6). `distance` also names a built-in function (section 5.10): an operation call is a statement and a function call is part of an expression, so the two never occur in the same position. The mode `place` (section 6) is not reserved either: it is a mode only at the start of a statement and followed by `(`, where no operation is named `place`, so it may name a rule, a tag value, a grid, or a param.
 
 **Reserved expression identifiers.** Inside expressions (section 5.8) the bare identifiers `x`, `y`, `width`, `height` are reserved: `x`/`y` denote the current candidate position, `width`/`height` the current grid dimensions. A tag value, grid name, or param named `x`, `y`, `width`, or `height` is a compile error.
 
@@ -168,7 +168,7 @@ tag enemies  { goblin, troll, dragon }
 tag geometry { wall, floor }
 ```
 
-Tag values are referenced by their name in pattern bodies. Two tagsets may define values with the same name; resolution is by the grid's declared tagset.
+Tag values are referenced by their name in pattern bodies. Two tagsets may define values with the same name; resolution is by the grid's declared tagset, in a cell of the grid and beside a read of it in a comparison (`(marks is door)`, section 5.8).
 
 **Grammar:**
 ```
@@ -652,7 +652,7 @@ arg         ::= expr | selector              (* selector - section 5.12; a graph
 ```
 Precedence follows C conventions (lowest to highest): `||`, `&&`, `is`, `|`, equality, relational, additive, multiplicative, unary, primary. So `level is floor|door && x > 0` is `(level is (floor|door)) && (x > 0)`, and `!(level is wall)` negates a match while `!level is wall` complements the read. With a mask of several values the second can read differently from what the code suggests: `!level is floor|door` complements the read before the overlap test, so it holds on a floor cell, whose complement still holds `door`. Write `!(level is floor|door)` for "neither".
 
-**Identifier resolution** (in order): a name followed by `(` is a built-in function call (section 5.10); else a pattern variable bound by the enclosing pair (section 5.11); else a parameter of the enclosing rule or sequence (section 5.14) - a value parameter is its value, and a grid parameter resolves as the grid it is bound to, wherever a grid name is read below; else `x`/`y`/`width`/`height` are the reserved position/dimension values (section 2.4); else a declared param - input or derived (section 4.2); else, **inside a tag-grid cell**, a `tag_value` or `named_mask` of that grid's tagset (a named mask resolves to its mask, section 3); else a grid name, which reads **that grid's value at the current cell position** (same-position cross-grid read - no indices); else a `tag_value` or `named_mask` of the **one** tagset, among those the module sees (section 2.6), that declares the name - outside a tag-grid cell (a `where` cell, a guard, an operation argument) this is how tag names resolve, and a name that several such tagsets declare is ambiguous there. A name resolving to none of these is a compile error; inside a pattern pair it is reported as unbound (check 44). A variable or parameter never shadows: one named like any other name its pair could resolve is a compile error (checks 60 and 63), so the order places them first only for diagnostics. In an attribute access `a.b` (section 5.12), `a` resolves as a node variable or a graph name, and `b` as a node attribute or, after a node variable, a grid.
+**Identifier resolution** (in order): a name followed by `(` is a built-in function call (section 5.10); else a pattern variable bound by the enclosing pair (section 5.11); else a parameter of the enclosing rule or sequence (section 5.14) - a value parameter is its value, and a grid parameter resolves as the grid it is bound to, wherever a grid name is read below; else `x`/`y`/`width`/`height` are the reserved position/dimension values (section 2.4); else a declared param - input or derived (section 4.2); else, **inside a tag-grid cell**, a `tag_value` or `named_mask` of that grid's tagset (a named mask resolves to its mask, section 3); else a grid name, which reads **that grid's value at the current cell position** (same-position cross-grid read - no indices); else a `tag_value` or `named_mask` of the **one** tagset, among those the module sees (section 2.6), that declares the name - outside a tag-grid cell (a `where` cell, a guard, an operation argument) this is how tag names resolve, and a name that several such tagsets declare is ambiguous there. **Beside a grid read**, a comparison supplies the tagset a cell would: in `a is m`, `a == m`, and `a != m`, when one operand names a tagset - a tag grid read, a variable bound in a tag grid, or a value parameter of a tagset, alone or under `!` and `|` - the other operand resolves its bare names as in a cell of that tagset, so that tagset's values and named masks come right after the parameters, ahead of the grid names. `(marks is door)` therefore reads `marks`' `door` even where another tagset declares a `door`, as `marks[door]` would, in either operand order, in a `where` cell and in an operation argument alike (`distance(from=(marks is door), ...)`). Only a name with no such operand beside it, as in `(door is door)`, is ambiguous. A region read (section 5.12) does the same for the operand compared with it. A name resolving to none of these is a compile error; inside a pattern pair it is reported as unbound (check 44). A variable or parameter never shadows: one named like any other name its pair could resolve is a compile error (checks 60 and 63), so the order places them first only for diagnostics. In an attribute access `a.b` (section 5.12), `a` resolves as a node variable or a graph name, and `b` as a node attribute or, after a node variable, a grid.
 
 **Types.** Four value kinds: **tag-mask**, **number**, **bool**, and **node** (section 5.12).
 - Tag operators: `|` (union), `!` (complement over bit 0 and the value bits, section 4.1; never written, check 15), `is` (match: `a is m` iff `(a & m) != 0`, the test of a mask cell, section 4.1), and `==`/`!=` (exact equality) between same-tagset operands -> bool. `is` takes tag operands only; a number grid tests empty with `==`/`!=` against `.`.
@@ -1167,12 +1167,13 @@ mode            ::= 'once'
                   | 'everywhere'
                   | 'grow'   ( '(' expr ')' )?
                   | 'settle' ( '(' expr ')' )?
+                  | 'place'  '(' expr ',' expr ')'   (* 'place' is not a keyword *)
 target          ::= IDENT call_args? | inline_rule   (* call_args - section 5.14 *)
 inline_rule     ::= rule_attrs? '{' rule_body '}'
 scatter_count   ::= expr | percent
 percent         ::= (INTEGER | IDENT | '(' expr ')') '%'
 ```
-A statement is either an **operation call** (`op_call` - a built-in operation applied to the grid stack, section 6.0) or an **application** (`apply_stmt` - a mode keyword, with its count where the mode takes one, and a target). In an `op_call`, arguments are **positional first, then named**; the operation name and its arguments resolve **semantically** against the operation table (section 6.0), not by the grammar - there are no per-verb productions and no verb keywords. Newlines are permitted inside an argument list. Every argument is an expression (section 5.8), resolved by the kind of the parameter it fills (section 6.0); a named argument begins with `IDENT '='`, a single `=` (`==` begins an expression). A target is either a name, which must reference a rule or sequence its module sees (sections 2.6 and 6.10; semantic check; forward references are fine), optionally followed by the arguments of a **call** (section 5.14), or an **inline rule**, which begins with `{` or with its attributes, `<` (section 5.6). A call's arguments follow the convention of an `op_call`'s. Because no statement begins with `(` or `<`, a `(` after a target name always begins its arguments, and a `(` after a mode always begins its count. A guard (`when`) may follow any statement.
+A statement is either an **operation call** (`op_call` - a built-in operation applied to the grid stack, section 6.0) or an **application** (`apply_stmt` - a mode keyword, with its count where the mode takes one, and a target). In an `op_call`, arguments are **positional first, then named**; the operation name and its arguments resolve **semantically** against the operation table (section 6.0), not by the grammar - there are no per-verb productions and no verb keywords. Newlines are permitted inside an argument list. Every argument is an expression (section 5.8), resolved by the kind of the parameter it fills (section 6.0); a named argument begins with `IDENT '='`, a single `=` (`==` begins an expression). A target is either a name, which must reference a rule or sequence its module sees (sections 2.6 and 6.10; semantic check; forward references are fine), optionally followed by the arguments of a **call** (section 5.14), or an **inline rule**, which begins with `{` or with its attributes, `<` (section 5.6). A call's arguments follow the convention of an `op_call`'s. Because no statement begins with `(` or `<`, a `(` after a target name always begins its arguments, and a `(` after a mode always begins its count. A statement that begins with `place(` is an application in the mode `place`, never an operation call: the identifier `place` is a mode in that position only (section 2.4), so in `place(2, 5) mark(Exit)` the `mark(Exit)` is the call that is the target. A guard (`when`) may follow any statement.
 
 **Modes.** The mode fixes how many applications occur and what each one sees (section 6.7 for rules, section 6.10 for sequences):
 
@@ -1183,10 +1184,11 @@ A statement is either an **operation call** (`op_call` - a built-in operation ap
 | `everywhere` | every non-conflicting application of one batch | invalid |
 | `grow`, `grow(N)` | up to `N` steps, each seeing the last; without a count, until no candidate remains (fixpoint) | invalid |
 | `settle`, `settle(N)` | batch sweeps until one changes nothing; with a count, at most `N` sweeps | iterations until one is stable; with a count, at most `N` |
+| `place(x, y)` | at most one application, anchored at the cell (x, y) | invalid |
 
-A rule-only mode on a sequence is an error (check 37). Over a rule the modes fall into two kinds, plus `settle`: the **batch modes** (`scatter`, `everywhere`) apply from one snapshot in one shuffled pass under the write mask; the **step modes** (`once`, `grow`) re-snapshot after every application and use no mask; `settle` repeats batch sweeps until nothing changes.
+A rule-only mode on a sequence is an error (check 37). Over a rule the modes fall into two kinds, plus `settle`: the **batch modes** (`scatter`, `everywhere`) apply from one snapshot in one shuffled pass under the write mask; the **step modes** (`once`, `grow`, `place`) re-snapshot after every application and use no mask; `settle` repeats batch sweeps until nothing changes.
 
-**Counts.** A count is a statement-scope expression (section 5.8). Like a guard, it reads params, `width`/`height`, the parameters of the enclosing sequence, and global queries (section 5.8): a grid read at a position or `x`/`y` in a count is a compile error, as is a count that is not a number (check 21). It is evaluated each time its statement is reached, after the guard and only if the guard passed, and before the target's arguments (section 5.14); a `random` in it draws on every evaluation. A count of `0` applies nothing (over a sequence, it runs no iteration). A count below `0` is treated as `0`, and a percentage above `100` as `100`, each with a runtime warning (section 7.4). The checks happen at run time because counts are expressions: a literal and a computed count are treated alike. The `%` follows a literal, a param or parameter name, or a parenthesized expression (`50%`, `density%`, `(n * 2)%`), so it always applies to the whole count; `n * 2%` is a parse error. It is part of `scatter`'s count, not of the expression: it selects a percentage of the batch (section 6.7) and is not a value.
+**Counts.** A count is a statement-scope expression (section 5.8). Like a guard, it reads params, `width`/`height`, the parameters of the enclosing sequence, and global queries (section 5.8): a grid read at a position or `x`/`y` in a count is a compile error, as is a count that is not a number (check 21). It is evaluated each time its statement is reached, after the guard and only if the guard passed, and before the target's arguments (section 5.14); a `random` in it draws on every evaluation. The two coordinates of `place(x, y)` are statement-scope expressions like a count, held to the same check (21), and evaluated where a count is: `x` first, then `y`. A count of `0` applies nothing (over a sequence, it runs no iteration). A count below `0` is treated as `0`, and a percentage above `100` as `100`, each with a runtime warning (section 7.4). The checks happen at run time because counts are expressions: a literal and a computed count are treated alike. The `%` follows a literal, a param or parameter name, or a parenthesized expression (`50%`, `density%`, `(n * 2)%`), so it always applies to the whole count; `n * 2%` is a parse error. It is part of `scatter`'s count, not of the expression: it selects a percentage of the batch (section 6.7) and is not a value.
 
 **Inline rules.** A target may be a rule written in place, with the grammar of a named rule minus `rule IDENT` and the signature (section 5.1): optional attributes, then a braced body. An inline rule behaves exactly as a named rule with the same attributes and body, declared in the enclosing sequence's module and applied by name; its names resolve in that module. In a sequence with parameters (section 5.14), it behaves as a rule that declares the sequence's parameters and is called with them, so it reads the values and grids of the sequence's application. To apply one rule from several places, declare it with `rule`. Diagnostics and the debugger locate an inline rule by its source position (section 10.8); the observe channel identifies statements by position, not by rule name (Appendix A).
 
@@ -1249,6 +1251,7 @@ Every argument is written as an expression (section 6 grammar), and parentheses 
 | `voronoi` | `sites:pred`, `into:grid`, `within:pred?`, `metric:enum{euclidean,manhattan,chebyshev}?=euclidean`, `cost:expr?` (**all named**) | partition the cells by nearest site, writing zone ids into a number grid (section 6.12) |
 | `noise` | `into:grid`, `lo:int`, `hi:int`, `scale:int`, `octaves:int?=1`, `persistence:int?=50`, `normalize:enum{rank,range}?=rank` (**all named**) | write gradient noise mapped onto `[lo, hi]` into a number grid (section 6.13) |
 | `distance` | `from:pred`, `into:grid`, `passable:pred?`, `connectivity:int?=4`, `cost:expr?=1` (**all named**) | write each cell's least route cost from the nearest `from` cell into a number grid (section 6.14) |
+| `clear` | `grid:grid` (positional) | make every cell of one grid empty (section 6.15) |
 
 **Binding: positional vs. named-only.** Each parameter is declared **positional** or **named-only** by convention: positional when its meaning is obvious from the operation and its order (a single argument, or an unmistakable order like width-then-height); named-only when the operation has several same-kind or optional arguments with no self-evident order. So `resize(10, 20)`, `pad(2)`, `mirror(horizontal)` read clean without names, while `path(from=..., to=..., ...)` is named throughout. A positional parameter may also be supplied by name; a named-only parameter supplied positionally is an error.
 
@@ -1385,6 +1388,21 @@ Because all candidates saw one snapshot, earlier writes are invisible to later a
 2. Repeat. Each step re-snapshots, so the next pick sees the last write.
 
 One application per step means no intra-step conflict, so **step modes use no mask**. `once` stops after one application and `grow(N)` after N; `grow` without a count runs until a step finds no candidate (**fixpoint**, section 6.9). Over a rule, `once` and `grow(1)` make the same application.
+
+**`place(x, y)`** - one step at one anchor. It is `once` with collection restricted to the single anchor `(x, y)`: every sub-rule and variant is tested there, in declaration order, and nowhere else, so a `random` in a match cell, a `where` cell, or a rule guard draws only for that anchor. Among the candidates found there - several sub-rules, or several variants that fit - the pick is `once`'s: uniform, by priority under `ordered`, by weight in an `any` body. With none, nothing applies and nothing more is drawn, as for `once`. The anchor is each variant's top-left origin, as for every mode, so `place(2, 5) { level[. .] => level[start key] }` writes `start` at (2, 5) and `key` at (3, 5). A rotated variant keeps its own top-left at `(x, y)`.
+
+`once` finds a candidate wherever one exists; `place` tries one position and may miss. With coordinates drawn by `random`, the position is drawn once and then tried, which neither `once` nor a `where` guard on the position (drawing per cell) can express:
+
+```ls
+sequence main {
+    resize(30, 20)
+    everywhere { level[.] => level[floor] }
+    place(1, 1) { level[floor] => level[start] }
+    place(width - 2, random(1, height - 2)) { level[floor] => level[exit] }
+}
+```
+
+An anchor outside the grid applies nothing, with a runtime warning (section 7.4); a variant that does not fit at an anchor inside it is no candidate, silently, as everywhere. A graph rule has no anchor, so `place` over one is an error (check 68), as is `place` over a sequence (check 37).
 
 **`settle`** - iterated batch sweeps to a fixpoint:
 1. Run a full `everywhere` sweep (steps 1-4 above, applying the whole set).
@@ -1636,6 +1654,24 @@ Parameters (section 6.0, all named):
 2. `cost` evaluates once per passable cell, row-major, and is clamped to at least 1.
 3. The distances are a pure function of the predicates and the costs, so, as for `path`, the search algorithm is unobservable.
 
+### 6.15 `clear(grid)`
+
+Makes every cell of one grid empty, a tag grid or a number grid alike. The size of the stack is unchanged, and so is every other layer. A graph layer extracted from the grid sees the change at its next read (section 4.3).
+
+```ls
+sequence main {
+    resize(40, 30)
+    noise(into=scratch, lo=0, hi=99, scale=8)
+    everywhere { scratch[?v] level[.] when (v > 60) => level[rock] }
+    clear(scratch)   // the noise did its job; leave the layer empty
+}
+```
+
+Parameters (section 6.0):
+- `grid : grid` (positional, required) - a grid the module sees, or a grid parameter (section 5.14). A graph layer is a kind error (check 35): it is a view, so clear its source.
+
+`clear(g)` is what `everywhere { g[!.] => g[.] }` writes, without collecting a candidate per cell. It draws nothing. On a zero-sized stack it has nothing to clear and does nothing.
+
 ---
 
 ## 7. Execution model
@@ -1684,7 +1720,7 @@ The compiler must reject:
 18. **Invalid transform value.** A `rotation=` value that is not `none`/`all`, a bare `90`/`180`/`270`, or a set `{...}` of those angles; a `symmetry=` value other than `none`/`horizontal`/`vertical`/`all`; or an angle set containing a value other than 90/180/270. (An empty set `{}` and a `symmetry` set are also errors.)
 19. **Function arity.** A built-in call with the wrong number of arguments (for `count`, other than one or two; for `farthest`, other than two or three).
 20. **Function argument type.** A built-in argument of the wrong kind (e.g. `abs` of a tag); or `if` whose two branches differ in type; or `if` whose condition is not bool.
-21. **Statement-scope expression.** A count (section 6) or an `int` operation argument (section 6.0) that reads a grid at a position (a bare grid name, or an attribute at a cell) or `x`/`y`; or whose expression is not a `number`. Global queries are allowed (section 5.12).
+21. **Statement-scope expression.** A count or a coordinate of `place` (section 6), or an `int` operation argument (section 6.0) that reads a grid at a position (a bare grid name, or an attribute at a cell) or `x`/`y`; or whose expression is not a `number`. Global queries are allowed (section 5.12).
 22. **Guard scope.** A statement `when` guard that reads a grid at a position (a bare grid name, or an attribute at a cell) or `x`/`y`; or whose expression is not boolean. Global queries are allowed (section 5.12).
 23. **Derived param scope.** A derived param expression that reads a grid (at a position or through a global query), `x`/`y`, or `width`/`height`; or that forward-references a later param; or that participates in a cycle.
 24. **Derived param type.** A derived param whose expression is not a `number`.
@@ -1700,7 +1736,7 @@ The compiler must reject:
 34. **Missing required operation argument.** A required parameter not supplied.
 35. **Operation argument kind / enum.** An argument whose kind does not match the parameter (e.g. `grid` given a non-grid; `graph` given a non-graph, such as a grid in `path`'s `over`; `cost` given to `path` with a graph `over`; a tag grid where an operation requires a number grid - the `into` of `bsp`, `voronoi`, `noise`, and `distance`; `cost` given to `voronoi` under `metric=euclidean`; or an expression that is not a single name where a name is required); an `enum` value outside its set (`mirror` axis not in {horizontal, vertical}, `voronoi` metric, `noise` normalize); or an ambiguous bare-tag `pred` (no layer the module sees, or more than one, could hold the tag - section 6.6), which includes a bare value parameter whose type is a type variable (section 5.14).
 36. **Operation value constraint.** Retired in 0.9.2: out-of-range `resize`, `upscale`, and `pad` values are handled at run time, with a warning (sections 6.1, 6.2, 6.5, 7.4).
-37. **Mode on a sequence.** `scatter`, `everywhere`, or `grow` applied to a sequence (section 6.10).
+37. **Mode on a sequence.** `scatter`, `everywhere`, `grow`, or `place` applied to a sequence (section 6.10).
 38. **Sequence cycle.** A sequence that applies itself, directly or through other sequences.
 39. **Duplicate rule or sequence name.** Rules and sequences share one namespace: two declarations with the same name anywhere in the closure (section 2.6), whether both are rules, both are sequences, or one of each.
 40. **Module cycle.** A module that uses itself, directly or through other modules (section 2.6).
@@ -1731,6 +1767,7 @@ The compiler must reject:
 65. **Call argument kind.** A grid parameter given anything but a single name of a grid the caller sees or a grid parameter of the enclosing sequence, such as a graph, a param, or an expression; a grid of the wrong type: another tagset, a tag grid for `grid of number` or the reverse, a number grid for `grid of ?T`, or, for the uses of one type variable, grids of different tagsets; or a value argument that is not of its parameter's type (check 14), or that reads a grid at a position or `x`/`y` (statement scope, check 21) (section 5.14).
 66. **Unwritable argument.** A written value parameter (section 5.14) given a complement (`!`tag, `!.`, or `!` outside an operand of `is`), a match-only named mask, or a union of `.` with another atom; or, where the parameter occurs in a bare write-side union, given the literal `.`. The argument of a write-side cell is held to what the cell may hold (checks 15 and 47).
 67. **Value of a type variable.** In a body whose signature declares `T`, a tag value or named mask written where the tagset is `T`: in a cell of a pattern over a `grid of ?T` or `grid of T` parameter, as an operand compared or combined with a value of type `T`, or as an argument for a parameter of type `T` in a call in the body. `T` has no named values; its values come from parameters, binding cells, and reads (section 5.14).
+68. **`place` over a graph rule.** `place(x, y)` applied to a rule whose pairs are graph pairs, which have no anchor (sections 5.13 and 6.7).
 
 ### 7.4 Warnings
 
@@ -1752,6 +1789,7 @@ Every warning goes to the generator's warning handler (Appendix A), formatted li
 - `upscale(...)` with a factor below 1; the factor is treated as 1 (section 6.2).
 - `pad(...)` with a margin below 0; the margin is treated as 0 (section 6.5).
 - A count below 0, treated as 0, or a `scatter` percentage above 100, treated as 100 (section 6).
+- `place(x, y)` with the anchor outside the grid; nothing applies (section 6.7).
 - `path(...)` or `distance(...)` with a `connectivity` other than 4 or 8; it is treated as 4 (sections 6.6 and 6.14).
 - `path(...)` with no reachable route, or an empty `from`/`to` set (section 6.6); `path` before any `resize` (zero-sized stack).
 - `bsp(...)` with `min` below 1, treated as 1; or `split` outside 0-100, clamped (section 6.11).
@@ -1935,8 +1973,8 @@ When a `where` cell, match cell, or rule guard contains `random`, the matcher's 
 A single PRNG stream (`mt19937_64` in the reference implementation), seeded from the invocation seed, drives all stochastic decisions. Every draw site is ordered by the execution model, so the sequence is fixed per (entry, seed, params):
 
 1. **Param expressions** (section 4.2) evaluate once at startup, in canonical declaration order (section 2.6), an input's default only when the param was not supplied - their draws come first.
-2. A statement **`when` guard** (section 6) evaluates once when its statement is reached, in statement order; if it passes, the statement's **count** (section 6), if any, evaluates next, or, for an operation call, its `int` arguments (section 6.0), in written order. A call's **value arguments** (section 5.14) follow the count, in written order, then the defaults of its omitted parameters, in signature order. All of these evaluate before the statement runs. Applying the entry evaluates its parameters' defaults, in signature order, right after the params.
-3. **Match-cell, `where`-cell, and rule-guard** expressions evaluate during the collection scan, in row-major anchor order and, within an anchor, in sub-rule/variant declaration order (for a graph rule, in assignment order, section 5.13). For each candidate, bare cells are tested first and draw nothing; only if all of them match do expression cells and rule guards evaluate, item by item in match-side order and row-major within each pattern as the variant lays it out, short-circuiting on the first that fails (section 5.11) - a `random` in a cell not reached does not draw.
+2. A statement **`when` guard** (section 6) evaluates once when its statement is reached, in statement order; if it passes, the statement's **count** (section 6), if any, evaluates next - for `place`, its two coordinates, `x` then `y` - or, for an operation call, its `int` arguments (section 6.0), in written order. A call's **value arguments** (section 5.14) follow the count, in written order, then the defaults of its omitted parameters, in signature order. All of these evaluate before the statement runs. Applying the entry evaluates its parameters' defaults, in signature order, right after the params.
+3. **Match-cell, `where`-cell, and rule-guard** expressions evaluate during the collection scan (under `place`, at its one anchor only), in row-major anchor order and, within an anchor, in sub-rule/variant declaration order (for a graph rule, in assignment order, section 5.13). For each candidate, bare cells are tested first and draw nothing; only if all of them match do expression cells and rule guards evaluate, item by item in match-side order and row-major within each pattern as the variant lays it out, short-circuiting on the first that fails (section 5.11) - a `random` in a cell not reached does not draw.
 4. **Candidate ordering** draws next: the pass's seeded shuffle (batch modes and `settle` sweeps) or the single uniform pick (step modes), per section 10.4; in an `any` body, the weighted shuffle or the weighted pick (below).
 5. **At application**: one draw per `{ any }` node on the resolved write path, outer before inner, earlier sibling first (a single-item `{ any }` still draws, section 5.2); then write-cell expressions, row-major per resolved leaf (over the region, for a graph write).
 6. **`path` statements** follow the section 6.6 draw contract: predicate passes (`from`, `to`, `passable`), per-cell `cost` (grid routes only), exactly one tie-key draw, then the start-to-goal `write` stamps.

@@ -304,6 +304,8 @@ std::string stmt_desc(program_stmt const& s) {
     if (s.count) {
         p += "(" + expr_brief(*s.count) + (s.count_percent ? "%)" : ")");
     }
+    if (s.place_x && s.place_y)
+        p += "(" + expr_brief(*s.place_x) + ", " + expr_brief(*s.place_y) + ")";
     p += s.inline_rule ? std::string(" { ... }") : " " + s.rule_name.text;
     if (s.guard) p += "  when (...)";
     return p;
@@ -312,6 +314,7 @@ std::string stmt_desc(program_stmt const& s) {
 char const* stmt_icon(program_stmt const& s, compiled_stmt const& cs) {
     if (s.what == program_stmt::kind::apply)
         return cs.seq_id >= 0 ? phosphor::PH_LIST_NUMBERS   // a sequence
+             : s.mode == ls::apply_mode::place ? phosphor::PH_MAP_PIN   // a rule at one cell
                               : phosphor::PH_LIGHTNING;     // a rule
     // Operation calls: icon per operation name.
     if (s.op_name == "resize")  return phosphor::PH_FRAME_CORNERS;
@@ -324,6 +327,7 @@ char const* stmt_icon(program_stmt const& s, compiled_stmt const& cs) {
     if (s.op_name == "voronoi") return phosphor::PH_POLYGON;
     if (s.op_name == "noise")   return phosphor::PH_WAVES;
     if (s.op_name == "distance") return phosphor::PH_RULER;
+    if (s.op_name == "clear")   return phosphor::PH_ERASER;
     return phosphor::PH_QUESTION;
 }
 

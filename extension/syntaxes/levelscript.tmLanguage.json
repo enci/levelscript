@@ -7,6 +7,7 @@
     { "include": "#string" },
     { "include": "#builtin" },
     { "include": "#keyword" },
+    { "include": "#place-mode" },
     { "include": "#pattern-body" },
     { "include": "#variable" },
     { "include": "#attribute" },
@@ -73,6 +74,11 @@
       "name": "keyword.control.levelscript",
       "match": "\\b(use|tag|layers|grid|graph|of|number|rule|sequence|params|where|when|any|all|ordered|once|scatter|everywhere|grow|settle|symmetry|rotation|weight|is|none|horizontal|vertical|nodes|edges)\\b"
     },
+    "place-mode": {
+      "comment": "place(x, y): a mode at a statement's start; elsewhere 'place' is a name",
+      "match": "(?<![\\w.])place(?=\\s*\\()",
+      "name": "keyword.control.levelscript"
+    },
     "operator": {
       "name": "keyword.operator.levelscript",
       "match": "=>|--|==|!=|<=|>=|&&|\\|\\||[+\\-*/|!<>=%]"
@@ -111,7 +117,7 @@
     },
     "builtin": {
       "name": "support.function.builtin.levelscript",
-      "match": "\\b(if|min|max|abs|clamp|mod|random|distance|neighbors|adjacent|reachable|some|count|farthest|nodes|edges|resize|upscale|trim|mirror|pad|path|bsp|voronoi|noise)\\b(?=\\s*\\()"
+      "match": "\\b(if|min|max|abs|clamp|mod|random|distance|neighbors|adjacent|reachable|some|count|farthest|nodes|edges|resize|upscale|trim|mirror|clear|pad|path|bsp|voronoi|noise)\\b(?=\\s*\\()"
     },
     "wildcard": {
       "patterns": [

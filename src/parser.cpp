@@ -1159,6 +1159,32 @@ struct parser {
         parse_target(s);
     }
 
+    // place_stmt ::= 'place' '(' expr ',' expr ')' target
+    // `place` is a mode only here, at a statement's start before '(' (no
+    // operation has its name), so it stays free as a rule or tag name.
+    bool at_place() const {
+        return at(token_type::ident) && peek().text == "place" && peek(1).is(token_type::lparen);
+    }
+    void parse_place(program_stmt& s) {
+        eat();   // place
+        eat();   // '('
+        s.mode = apply_mode::place;
+        s.place_x = parse_expr();
+        if (!accept(token_type::comma)) {
+            error_at(peek(), "'place' takes the anchor's two coordinates, e.g. 'place(2, 5)'");
+            recover_to(token_type::rparen);
+        } else {
+            s.place_y = parse_expr();
+            if (at(token_type::comma)) {
+                error_at(peek(), "'place' takes two coordinates, x and y; the rule follows the ')'");
+                recover_to(token_type::rparen);
+            } else {
+                expect(token_type::rparen, "')'");
+            }
+        }
+        parse_target(s);
+    }
+
     void parse_target(program_stmt& s) {
         if (at(token_type::lbrace) || at(token_type::lt) || at_old_attrs()) {   // an inline rule
             auto r = std::make_unique<rule_decl>();
@@ -1213,6 +1239,8 @@ struct parser {
             s.loc = loc();
             if (at_mode()) {
                 parse_apply(s);
+            } else if (at_place()) {
+                parse_place(s);
             } else if (at(token_type::ident) && peek(1).is(token_type::lparen)) {
                 parse_op_call(s);
             } else {

@@ -232,16 +232,19 @@ struct rule_decl {
 //   everywhere  - batch: every non-conflicting application of one snapshot
 //   grow        - steps, each seeing the last; N steps, or to the fixpoint
 //   settle      - batch sweeps (or sequence iterations) until one changes nothing
-enum class apply_mode { once, scatter, everywhere, grow, settle };
+//   place       - one step, at the anchor (x, y) only; rules only
+enum class apply_mode { once, scatter, everywhere, grow, settle, place };
 
 inline char const* mode_name(apply_mode m) {
-    static char const* const names[] = {"once", "scatter", "everywhere", "grow", "settle"};
+    static char const* const names[] = {"once", "scatter", "everywhere", "grow", "settle", "place"};
     return names[(int)m];
 }
 
 // Step modes re-snapshot after every application and use no mask; the batch
 // modes (scatter, everywhere) and each settle sweep apply one snapshot.
-inline bool is_step_mode(apply_mode m) { return m == apply_mode::once || m == apply_mode::grow; }
+inline bool is_step_mode(apply_mode m) {
+    return m == apply_mode::once || m == apply_mode::grow || m == apply_mode::place;
+}
 
 // One operation-call argument: an expression, positional when `name` is empty.
 // `grid` and `enum` parameters read a bare identifier (value->kind ==
@@ -262,6 +265,7 @@ struct program_stmt {
     apply_mode  mode{apply_mode::everywhere};
     expr_ptr    count;                // the parenthesized count; null = none
     bool        count_percent{false}; // scatter(P%)
+    expr_ptr    place_x, place_y;     // place(x, y): the anchor
     ident       rule_name;            // a rule or a sequence; resolved in sema
     // a call's arguments `name(a, k=b)`, written as an op_call's (section 5.14)
     bool                has_args{false};

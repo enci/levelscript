@@ -30,6 +30,16 @@ sequence inline {
     everywhere fill
 }
 
+// place(x, y) is a mode at a statement's start, never an operation call;
+// its target may be a call, and 'place' stays usable as a name
+sequence placed {
+    place(2, 5) { g[.] => g[a] }
+    place(width - 1, random(0, height - 1)) <rotation=all> { g[a .] => g[* b] }
+    place(x0, y0) mark(a, k=2) when (n > 0)
+    everywhere place
+    clear(g)
+}
+
 sequence guards {
     resize(4, 4)  when (difficulty > 3)
     everywhere fill      when (style == 0)

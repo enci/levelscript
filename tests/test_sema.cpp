@@ -908,11 +908,34 @@ TEST_CASE("sema: a tag name outside a tag cell names the one tagset declaring it
     // a named mask resolves like a value (a 'where' cell has no tagset of its own)
     CHECK(compile_result("tag t { a, b, ab = a | b }\nlayers { g: grid of t }\n"
                          "rule r { g[*] where[(g == ab)] => g[b] }\nsequence main { }\n").ok);
-    // two tagsets declaring the name make it ambiguous; inside a cell it is not
+    // two tagsets declaring the name make it ambiguous; inside a cell it is
+    // not, and neither is it beside a read of the grid (section 5.8)
     std::string two = "tag t { a }\ntag u { a }\nlayers { g: grid of t }\n";
-    CHECK(compile_result(two + "rule r { g[*] where[(g == a)] => g[a] }\nsequence main { }\n")
+    CHECK(compile_result(two + "rule r { g[*] where[(a == a)] => g[a] }\nsequence main { }\n")
           .has_error("tag value 'a' is ambiguous"));
     CHECK(compile_result(two + "rule r { g[.] => g[(a)] }\nsequence main { }\n").ok);
+    CHECK(compile_result(two + "rule r { g[*] where[(g == a)] => g[a] }\nsequence main { }\n").ok);
+}
+
+TEST_CASE("sema: a tag name beside a grid read resolves through that grid's tagset") {
+    // section 5.8: either operand order, under '!' and '|', in 'is', '==', '!='
+    std::string decls = "tag geo { floor, door }\ntag mark { door, key }\n"
+                        "layers { level: grid of geo\n marks: grid of mark\n d: grid of number }\n";
+    auto ok = [&](std::string const& body) {
+        compile_result r(decls + body);
+        INFO(r.diags.format_all());
+        return r.ok;
+    };
+    CHECK(ok("sequence main { distance(from=(marks is door), passable=(level is floor), into=d) }\n"));
+    CHECK(ok("rule r { level[*] where[(door == marks)] => level[floor] }\nsequence main { }\n"));
+    CHECK(ok("rule r { level[*] where[(marks != door)] => level[door] }\nsequence main { }\n"));
+    CHECK(ok("rule r { level[(if(marks is !door|key, floor, door))] => level[*] }\nsequence main { }\n"));
+    CHECK(ok("rule r { level[?v] when (v is door) => level[floor] }\nsequence main { }\n"));
+    CHECK(ok("rule r(?k: mark) { level[*] where[(marks is k|door)] => level[floor] }\nsequence main { }\n"));
+    // the error names the fix, and stands alone
+    compile_result amb(decls + "rule r { level[*] where[(door is door)] => level[floor] }\nsequence main { }\n");
+    CHECK(amb.has_error("compare it with the grid it belongs to, e.g. (grid is door)"));
+    CHECK(amb.diags.format_all().find("'is' takes tag operands") == std::string::npos);
 }
 
 TEST_CASE("sema: path arguments need no parentheses") {

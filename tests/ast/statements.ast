@@ -83,6 +83,29 @@
           (pattern h
             (row x))))))
   (everywhere fill))
+(sequence placed
+  (place (at 2 5)
+    (rule
+      (pair
+        (match
+          (pattern g
+            (row .)))
+        (write
+          (pattern g
+            (row a))))))
+  (place (at (- width 1) (call random 0 (- height 1)))
+    (rule
+      (rotation 90 180 270)
+      (pair
+        (match
+          (pattern g
+            (row a .)))
+        (write
+          (pattern g
+            (row * b))))))
+  (place (at x0 y0) mark (call (arg a) (arg k 2)) (when (> n 0)))
+  (everywhere place)
+  (op clear (arg g)))
 (sequence guards
   (op resize (arg 4) (arg 4) (when (> difficulty 3)))
   (everywhere fill (when (== style 0))))

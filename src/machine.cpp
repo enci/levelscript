@@ -487,6 +487,10 @@ std::vector<long long> machine::eval_frame(compiled_stmt const& st) {
 
 int machine::eval_count(compiled_stmt const& st) {
     stmt_loc_ = st.loc;
+    if (st.mode == apply_mode::place && st.place_x >= 0) {   // where a count is, x first
+        place_x_ = eval(st.place_x, 0, 0);
+        place_y_ = eval(st.place_y, 0, 0);
+    }
     if (st.count < 0) return -1;
     long long v = eval(st.count, 0, 0);
     char const* pct = st.percent ? "%" : "";
@@ -509,10 +513,22 @@ sequence<step_event> machine::run_leaf(compiled_stmt const& st, int top, int cou
         // a computed count of 0 (or 0%) applies nothing - and draws nothing
     } else if (is_step_mode(st.mode)) {
         auto const& rule = prog_->rules[st.rule_id];
-        int cap = st.mode == apply_mode::once ? 1 : count;   // -1 = fixpoint
+        bool place = st.mode == apply_mode::place;
+        int only_row = -1, only_col = -1;
+        if (place) {   // one step at one anchor (section 6.7)
+            if (place_x_ < 0 || place_y_ < 0 || place_x_ >= cols_ || place_y_ >= rows_) {
+                warn("place(" + std::to_string(place_x_) + ", " + std::to_string(place_y_) +
+                     ") is outside the " + std::to_string(cols_) + "x" + std::to_string(rows_) +
+                     " grid; applying nothing");
+                co_return;
+            }
+            only_row = (int)place_y_;
+            only_col = (int)place_x_;
+        }
+        int cap = st.mode == apply_mode::grow ? count : 1;   // -1 = fixpoint
         int applied = 0;
         while (cap < 0 || applied < cap) {
-            auto ms = collect(rule);
+            auto ms = collect(rule, only_row, only_col);
             if (ms.empty()) break;
             match m = pick_candidate(rule, ms);
             auto const& pair = rule.pairs[m.pair];
@@ -896,6 +912,12 @@ void machine::exec_op(compiled_op const& op) {
     case op_kind::voronoi:
         run_voronoi(op);
         return;
+
+    case op_kind::clear: {   // every cell of one grid empty; draws nothing
+        grid_state const& g = grids_[(size_t)op.into_grid];
+        write_field(op.into_grid, std::vector<int64_t>(g.front.size(), g.empty_raw()));
+        return;
+    }
 
     case op_kind::distance: {
         long long conn = arg[compiled_op::distance_connectivity];
@@ -1531,7 +1553,8 @@ void machine::run_graph_path(compiled_op const& op, std::vector<char> const& cel
 // Candidates in the pinned collection order: anchors row-major, and at each
 // anchor every variant whose pattern fits there, in declaration order.
 // Match-side `random` draws fire in exactly this order.
-std::vector<machine::match> machine::collect(compiled_rule const& rule) {
+std::vector<machine::match> machine::collect(compiled_rule const& rule, int only_row,
+                                             int only_col) {
     std::vector<match> out;
     assigned_.clear();
     if (rows_ <= 0 || cols_ <= 0) return out;
@@ -1539,8 +1562,10 @@ std::vector<machine::match> machine::collect(compiled_rule const& rule) {
         collect_assignments(rule, out);
         return out;
     }
-    for (int r = 0; r < rows_; ++r)
-        for (int c = 0; c < cols_; ++c)
+    int r0 = only_row >= 0 ? only_row : 0, r1 = only_row >= 0 ? only_row + 1 : rows_;
+    int c0 = only_col >= 0 ? only_col : 0, c1 = only_col >= 0 ? only_col + 1 : cols_;
+    for (int r = r0; r < r1; ++r)
+        for (int c = c0; c < c1; ++c)
             for (int pi = 0; pi < (int)rule.pairs.size(); ++pi) {
                 auto const& pair = rule.pairs[pi];
                 if (pair.lhs.empty() || !rule.tested(pair.sub_rule_idx)) continue;

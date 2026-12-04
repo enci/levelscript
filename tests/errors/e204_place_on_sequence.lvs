@@ -1,0 +1,7 @@
+// E204: 'place' anchors a rule at a cell; a sequence has no anchor (section 6.10, check 37).
+// @expect error
+// @expect stderr-contains 'place' is not valid on sequence 'fill'
+tag geo { floor }
+layers { level: grid of geo }
+sequence fill { everywhere { level[.] => level[floor] } }
+sequence main { resize(3, 3) place(1, 1) fill }

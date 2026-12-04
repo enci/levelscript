@@ -242,7 +242,7 @@ struct compiled_rule {
 
 // ── operations ───────────────────────────────────────────────────────────────
 
-enum class op_kind { resize, upscale, trim, mirror, pad, path, bsp, voronoi, noise, distance };
+enum class op_kind { resize, upscale, trim, mirror, pad, path, bsp, voronoi, noise, distance, clear };
 
 struct compiled_op {
     op_kind kind{op_kind::trim};
@@ -291,6 +291,7 @@ struct compiled_stmt {
     int         count{-1};        // count expr arena index; -1 = none: once = 1,
                                   // everywhere = all, grow/settle = fixpoint
     bool        percent{false};   // scatter(P%): the count is P
+    int         place_x{-1}, place_y{-1};   // place(x, y): the anchor's expr arena indices
     int         rule_id{-1};   // apply over a rule (an instance, for grid parameters)
     int         seq_id{-1};    // apply over a sequence: once or settle (its declaration)
     int         seq_inst{-1};  // the instance of `seq_id` it applies; -1 = sequences[seq_id]

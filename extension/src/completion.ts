@@ -94,6 +94,8 @@ export const OPS: { name: string; params: OpParam[]; snippet: string }[] = [
                { name: 'passable', kind: 'pred', positional: false, required: false },
                { name: 'connectivity', kind: 'int', positional: false, required: false, values: ['4', '8'] },
                { name: 'cost', kind: 'expr', positional: false, required: false }] },
+    { name: 'clear',   snippet: 'clear(${1:grid})',
+      params: [{ name: 'grid', kind: 'grid', positional: true, required: true }] },
 ];
 
 interface Tok { t: string; owner?: string }   // t: text; owner set on synthetic closers
@@ -281,6 +283,9 @@ function openFrame(c: '{' | '[' | '(', stack: Frame[]): Frame {
     if (parent.owner.startsWith('tag:')) return frame(parent.owner);   // a named mask's group
     if (parent.owner === 'statements') {
         if (prev && COUNTED.has(prev)) return frame('count:' + prev, 'restricted');   // params only
+        // `place(x, y)`: a mode at a statement's start; after a mode, a call of a rule named place
+        if (prev === 'place' && !(toks.length >= 2 && endsMode(toks[toks.length - 2])))
+            return frame('count:place', 'restricted');
         if (last && endsMode(last)) return frame('other');   // attributes are written < >
         if (prev === 'when') return frame('when', 'restricted');
         // a call's arguments: `once r(_)`, statement-scope expressions
@@ -637,6 +642,7 @@ export function suggestions(ctx: CompletionContext, sym: CompletionSymbols | und
         snippet('everywhere', 'everywhere ${1:rule}', 'keyword', 'every match of one batch');
         snippet('grow', 'grow ${1:rule}', 'keyword', 'steps, each seeing the last; grow(N) for N');
         snippet('settle', 'settle ${1:rule}', 'keyword', 'repeat until nothing changes; settle(N) for at most N');
+        snippet('place', 'place(${1:x}, ${2:y}) ${3:rule}', 'keyword', 'one application, anchored at (x, y)');
         OPS.forEach(op => snippet(op.name, op.snippet, 'function', 'operation'));
         if (ctx.guard) snippet('when', 'when (${1})', 'keyword', 'guard');
         break;

@@ -1,0 +1,66 @@
+tag tiles {
+    S // @name=solid
+    // empty tile
+    P // @name=player
+    E // @name=exit
+    H // @name=potion
+    T // @name=treasure
+    G // @name=goblin
+    O // @name=ogre    
+}
+
+tag algo {
+    X // @name=expand
+    B // @name=block
+    L // @name=later
+    F // @name=floor
+}
+
+
+
+layers {
+    level: grid of tiles   // @view=fill
+    algo: grid of algo   // @view=fill
+}
+
+//rule expand {
+//
+//}
+
+
+sequence main {
+    resize(8, 12)
+    once {
+        algo[
+            . . . 
+            . . . 
+            . . . ] =>
+        algo[
+             . . . 
+             . X . 
+             . . . ]
+    }
+
+    grow(16) <rotation=all> { ordered
+        algo[
+            * * . 
+            * X . 
+            * * . ]
+        => algo[
+            * * . 
+            * F X 
+            * * . ]
+
+        
+        // algo[
+        //      . . 
+        //      * X 
+        //      F . ]
+        // => algo[
+        //      * X 
+        //      * F 
+        //      * * ]
+        
+        // algo[X . ] => algo[F X ]
+    } 
+}

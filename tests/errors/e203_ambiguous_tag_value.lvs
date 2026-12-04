@@ -1,0 +1,13 @@
+// E203: a tag value two tagsets declare, with no grid read beside it to say
+// which, is ambiguous (section 5.8); '(marks is door)' would resolve it.
+// @expect error
+// @expect stderr-contains tag value 'door' is ambiguous
+// @expect stderr-contains e.g. (grid is door)
+tag geo { floor, door }
+tag mark { door }
+layers {
+    level: grid of geo
+    marks: grid of mark
+}
+rule r { level[*] where[(door is door)] => level[floor] }
+sequence main { resize(2, 2) everywhere r }

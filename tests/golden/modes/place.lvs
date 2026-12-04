@@ -1,0 +1,18 @@
+// @seed=42
+// place(x, y): one step at one anchor (section 6.7). The pattern's top-left
+// cell sits at the anchor; a random coordinate is drawn once, then tried; a
+// pattern that does not fit, or does not match, applies nothing.
+// @expect grid level count(start) == 1
+// @expect grid level count(key) == 1
+// @expect grid level count(exit) == 1
+tag geo { floor, wall, start, key, exit }
+layers { level: grid of geo }
+sequence main {
+    resize(8, 5)
+    everywhere { level[.] => level[floor] }
+    place(1, 1) { level[floor floor] => level[start key] }
+    place(width - 1, random(0, height - 1)) { level[floor] => level[exit] }
+    place(7, 0) { level[floor floor] => level[wall wall] }   // does not fit
+    place(1, 1) { level[floor] => level[wall] }              // start is no floor
+    place(3, 3) <rotation=all> { level[floor floor] => level[wall floor] }
+}

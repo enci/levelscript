@@ -206,6 +206,38 @@ sequence main {
 
 See also: where, bsp, random
 
+## place
+
+Apply a rule one time, at one cell you choose: the pattern's top-left cell sits at (x, y).
+
+The rule is tried at that cell only. If it matches there, it applies once; if it does not, or its pattern does not fit, nothing happens. When several sub-rules or rotations match at the cell, one is picked as `once` picks.
+
+- `x`, `y` - the cell, as numbers. They may use params, `width`, `height` and `random`: a random coordinate is drawn once, and then the rule is tried there.
+- A cell outside the grid applies nothing, with a warning.
+- `place` works on rules only, not on sequences or graph rules. It is not a reserved word: a rule or tag may still be called `place`.
+
+```ls
+place(1, 1) { level[floor] => level[start] }
+place(width - 2, random(1, height - 2)) put_exit(Exit)
+place(4, 2) { level[. .] => level[chest key] }   // chest at (4, 2), key at (5, 2)
+```
+
+See also: once, grow, where
+
+## clear
+
+Make every cell of one grid empty.
+
+The grid keeps its size, and every other layer is left as it is. Useful for a scratch layer, such as noise or distances that have done their job. A graph layer cannot be cleared: clear the grid it is drawn from.
+
+```ls
+noise(into=height, lo=0, hi=99, scale=8)
+everywhere { height[?h] level[.] when (h > 60) => level[rock] }
+clear(height)
+```
+
+See also: resize, noise, distance
+
 ## once
 
 Apply a rule (or a sequence) one time, at one randomly chosen match.
@@ -216,7 +248,7 @@ Every match has the same chance. If nothing matches, nothing happens. Over a seq
 once place_exit
 ```
 
-See also: grow, scatter, everywhere
+See also: grow, scatter, everywhere, place
 
 ## scatter
 

@@ -1,0 +1,22 @@
+// @seed=42
+// Two tagsets declare 'door'. Beside a read of a grid, a bare name resolves
+// through that grid's tagset (section 5.8): '(marks is door)' is marks' door,
+// in an operation argument and in a 'where' cell, in either operand order.
+// @expect grid depth count(0) == 1
+// @expect grid level count(door) == 1
+tag geo { floor, door }
+tag mark { door, key }
+layers {
+    level: grid of geo
+    marks: grid of mark
+    depth: grid of number
+}
+rule mark_door { level[*] marks[.] where[(x == 0)] => marks[door] }
+rule door_at_end { level[floor] where[(depth == 4 && door != marks)] => level[door] }
+sequence main {
+    resize(5, 1)
+    everywhere { level[.] => level[floor] }
+    once mark_door
+    distance(from=(marks is door), passable=(level is floor), into=depth)
+    once door_at_end
+}

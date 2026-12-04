@@ -1,0 +1,9 @@
+// E208: 'clear' takes a grid; a graph layer is a view of its source (section 6.15, check 35).
+// @expect error
+// @expect stderr-contains 'map' is a graph layer; it takes a grid
+tag geo { room }
+layers {
+    level: grid of geo
+    map: graph of level(nodes=room)
+}
+sequence main { resize(3, 3) clear(map) }

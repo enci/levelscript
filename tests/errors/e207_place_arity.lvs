@@ -1,0 +1,6 @@
+// E207: 'place' takes the anchor's two coordinates (section 6).
+// @expect error
+// @expect stderr-contains 'place' takes the anchor's two coordinates
+tag geo { floor }
+layers { level: grid of geo }
+sequence main { resize(3, 3) place(1) { level[.] => level[floor] } }

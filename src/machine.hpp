@@ -215,7 +215,9 @@ private:
             std::swap(v[i - 1], v[(size_t)uniform(i)]);
     }
 
-    std::vector<match> collect(compiled_rule const& rule);
+    // Every candidate, or under `place` (`only_row` >= 0) those anchored at
+    // one cell only, so nothing elsewhere is tested or draws.
+    std::vector<match> collect(compiled_rule const& rule, int only_row = -1, int only_col = -1);
     // A graph rule's candidates: each sub-rule's assignments in turn,
     // lexicographic in node ids over its slots (section 5.13).
     void collect_assignments(compiled_rule const& rule, std::vector<match>& out);
@@ -328,6 +330,8 @@ private:
     // resolves against.
     compiled_pair const*            cur_pair_{nullptr};
     int                             anchor_row_{0}, anchor_col_{0};
+    // place(x, y): the anchor eval_count evaluated for the statement about to run
+    long long                       place_x_{0}, place_y_{0};
     // The assignments of the last collection, flat: a graph candidate's
     // `nodes` indexes its slots here, and `cur_nodes_` is the one evaluating.
     std::vector<int>                assigned_;

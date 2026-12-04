@@ -1,0 +1,6 @@
+// E206: the coordinates of 'place' are statement-scope numbers (section 6, check 21).
+// @expect error
+// @expect stderr-contains the y of 'place' must be a number
+tag geo { floor }
+layers { level: grid of geo }
+sequence main { resize(3, 3) place(0, floor) { level[.] => level[floor] } }

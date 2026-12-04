@@ -1,0 +1,16 @@
+// @seed=42
+// clear(grid): every cell of one grid empty, the rest untouched (section 6.15).
+// @expect grid scratch count(.) == 24
+// @expect grid level count(rock) > 0
+tag geo { rock, floor }
+layers {
+    scratch: grid of number
+    level: grid of geo
+}
+sequence main {
+    resize(6, 4)
+    noise(into=scratch, lo=0, hi=99, scale=2)
+    everywhere { scratch[?v] level[.] when (v > 50) => level[rock] }
+    everywhere { level[.] => level[floor] }
+    clear(scratch)
+}

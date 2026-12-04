@@ -584,13 +584,59 @@ struct analyzer {
         return c;
     }
 
+    // The tagset an operand names before it is compiled: a tag grid read, a
+    // variable bound in a tag grid, or a value parameter of a tagset, alone or
+    // under '!' and '|'; -1 when it names none (a tag value, a number).
+    int peek_tagset(expr const& e, int ctx_tag) const {
+        switch (e.kind) {
+        case expr_kind::ident: {
+            std::string const& name = e.ident;
+            if (int s = vars_ ? vars_->bound(name) : -1; s >= 0) {
+                int type = vars_->vars[(size_t)s].type;
+                return type >= 0 ? type : -1;
+            }
+            if (env_param(name) == -2) return -1;
+            if (sig_param* p = env_value(name))
+                return p->k == sig_param::kind::num ? -1 : value_tag(*p, *env_);
+            if (is_reserved_ident(name) || out.param_id(name) >= 0) return -1;
+            if (ctx_tag >= 0 && out.mask_of(ctx_tag, name) != 0) return -1;
+            int gid = grid_named(name);
+            return gid >= 0 ? out.layers[(size_t)gid].tag_id : -1;
+        }
+        case expr_kind::not_:
+            return peek_tagset(*e.args[0], ctx_tag);
+        case expr_kind::bit_or: {
+            int a = peek_tagset(*e.args[0], ctx_tag);
+            return a >= 0 ? a : peek_tagset(*e.args[1], ctx_tag);
+        }
+        default:
+            return -1;
+        }
+    }
+
+    // The two operands of `is`, `==`, or `!=` (section 5.8). One that names a
+    // tagset (a grid read, say) is compiled first, and the other then reads
+    // its bare names through that tagset, as a cell of that grid would:
+    // `(marks is door)` takes marks' `door` when another tagset has one too.
+    void compile_compared(expr const& e, int ctx_tag, int c[2], val_type ts[2], int hint) {
+        int peek[2] = {peek_tagset(*e.args[0], ctx_tag), peek_tagset(*e.args[1], ctx_tag)};
+        int first = peek[0] < 0 && peek[1] >= 0 ? 1 : 0;
+        c[first] = compile_expr(*e.args[(size_t)first], ctx_tag, ts[first], hint);
+        int tag = ts[first] == val_type::mask ? tagset_of(c[first]) : -1;
+        if (tag < 0) tag = peek[first];   // an operand in error still names its tagset
+        c[1 - first] = compile_expr(*e.args[(size_t)(1 - first)], tag >= 0 ? tag : ctx_tag,
+                                    ts[1 - first], hint);
+    }
+
     // `a is m`: the overlap test of a mask cell (section 4.1), over two tag
     // operands; a bare '.' is the empty mask.
     int compile_is(expr const& e, int ctx_tag, val_type& t) {
         ++is_depth_;
-        val_type ta, tb;
-        int a = compile_expr(*e.args[0], ctx_tag, ta, (int)val_type::mask);
-        int b = compile_expr(*e.args[1], ctx_tag, tb, (int)val_type::mask);
+        val_type ts[2];
+        int c[2];
+        compile_compared(e, ctx_tag, c, ts, (int)val_type::mask);
+        int a = c[0], b = c[1];
+        val_type ta = ts[0], tb = ts[1];
         --is_depth_;
         t = val_type::boolean;
         if (ta != val_type::mask || tb != val_type::mask) {
@@ -720,9 +766,12 @@ struct analyzer {
         int gid = grid_named(name);
         if (gid >= 0) {
             require_visible_grid(e.loc, name, gid);
-            if (!scope_.allow_grids)
-                return poison(e.loc, "grid '" + name + "' cannot be read here "
-                              "(no cell is available at this scope)", t);
+            if (!scope_.allow_grids) {   // typed as the grid, so nothing cascades
+                int c = poison(e.loc, "grid '" + name + "' cannot be read here "
+                               "(no cell is available at this scope)", t);
+                t = out.layers[gid].tag_id < 0 ? val_type::num : val_type::mask;
+                return c;
+            }
             t = out.layers[gid].tag_id < 0 ? val_type::num : val_type::mask;
             return add_expr({ce_kind::grid_read, 0, gid, -1, -1, -1});
         }
@@ -741,8 +790,12 @@ struct analyzer {
         if (tagsets.size() > 1) {
             std::string list;
             for (int ti : tagsets) list += (list.empty() ? "'" : ", '") + out.tag_names[(size_t)ti] + "'";
-            return poison(e.loc, "tag value '" + name + "' is ambiguous: it is declared by " +
-                          "tagsets " + list + "; compare it in a cell of the grid it belongs to", t);
+            // typed as a tag, so the comparison around it reports nothing more
+            int c = poison(e.loc, "tag value '" + name + "' is ambiguous: it is declared by " +
+                           "tagsets " + list + "; compare it with the grid it belongs to, "
+                           "e.g. (grid is " + name + "), or write it in a cell of that grid", t);
+            t = val_type::mask;
+            return c;
         }
         if (vars_) {   // check 44; typed as its cell wants, so nothing cascades
             if (ctx_tag >= 0 && is_type_var(ctx_tag)) {   // check 67
@@ -1188,9 +1241,12 @@ struct analyzer {
         if (!op) return poison(e.loc, "unsupported expression", t);
         int c[2] = {-1, -1};
         val_type ts[2];
-        for (size_t i = 0; i < e.args.size(); ++i)   // a '.' in a union is the empty mask
-            c[i] = compile_expr(*e.args[i], ctx_tag, ts[i],
-                                op->operand == val_type::mask ? (int)val_type::mask : -1);
+        if (e.kind == expr_kind::eq || e.kind == expr_kind::ne)
+            compile_compared(e, ctx_tag, c, ts, -1);
+        else
+            for (size_t i = 0; i < e.args.size(); ++i)   // a '.' in a union is the empty mask
+                c[i] = compile_expr(*e.args[i], ctx_tag, ts[i],
+                                    op->operand == val_type::mask ? (int)val_type::mask : -1);
         bool ok = true;
         for (size_t i = 0; i < e.args.size(); ++i)
             ok &= op->same_kind ? ts[i] == ts[0] && ts[0] != val_type::boolean
@@ -2332,6 +2388,7 @@ struct analyzer {
                                            {"octaves",      arg_kind::int_,  false, false},
                                            {"persistence",  arg_kind::int_,  false, false},
                                            {"normalize",    arg_kind::enum_, false, false}}},
+            {"clear",   op_kind::clear,   {{"grid", arg_kind::grid, true, true}}},
             {"distance", op_kind::distance, {{"from",         arg_kind::pred,  false, true},
                                              {"into",         arg_kind::grid,  false, true},
                                              {"passable",     arg_kind::pred,  false, false},
@@ -2559,6 +2616,10 @@ struct analyzer {
         case op_kind::pad:
         case op_kind::trim:
             break;
+        case op_kind::clear:   // a grid, or a grid parameter; a graph is check 35
+            op.into_grid = op_grid(*bound[0], spec->name, "grid");
+            if (op.into_grid < 0) return false;
+            break;
         case op_kind::mirror: {
             auto axis = lookup(mirror_axes, arg_render(*bound[0]));   // its one parameter
             if (!axis) {
@@ -2681,9 +2742,28 @@ struct analyzer {
     // A count: a statement-scope expression like a guard - params and
     // width/height, and a number. Out-of-range values are clamped, with a warning, at run time.
     void compile_count(program_stmt const& s, compiled_stmt& cs, std::string const& ctx) {
-        cs.count = compile_as(*s.count, val_type::num, s.count->loc,
-                              "a count must be a number" + ctx, stmt_scope, -1,
-                              /*type_empty=*/false);
+        cs.count = stmt_number(*s.count, "a count must be a number" + ctx);
+    }
+
+    // A statement-scope number: a count, or a coordinate of `place`. An
+    // operand already in error (a grid read here, say) is not reported twice.
+    int stmt_number(expr const& e, std::string const& msg) {
+        scope saved = scope_;
+        scope_ = stmt_scope;
+        val_type t;
+        int before = error_count();
+        int c = compile_expr(e, -1, t);
+        scope_ = saved;
+        if (t != val_type::num && error_count() == before) error(e.loc, msg);
+        return c;
+    }
+
+    // The anchor of `place(x, y)`: two statement-scope numbers, like a count
+    // (check 21), evaluated where a count is, x first.
+    void compile_place(program_stmt const& s, compiled_stmt& cs, std::string const& ctx) {
+        if (!s.place_x || !s.place_y) return;   // a parse error, already reported
+        cs.place_x = stmt_number(*s.place_x, "the x of 'place' must be a number" + ctx);
+        cs.place_y = stmt_number(*s.place_y, "the y of 'place' must be a number" + ctx);
     }
 
     // Levenshtein distance - did-you-mean for unknown rule/sequence names.
@@ -2767,13 +2847,21 @@ struct analyzer {
                 else if (!compile_call(s, cs))
                     continue;
                 if (s.count) compile_count(s, cs, ctx);
+                if (s.mode == apply_mode::place) compile_place(s, cs, ctx);
                 if (cs.seq_id >= 0) {
                     // Rule-only modes on a sequence.
                     if (s.mode != apply_mode::once && s.mode != apply_mode::settle)
                         error(s.loc, std::string("'") + mode_name(s.mode) + "' is not valid on sequence '" +
                               s.rule_name.text + "'; a sequence takes 'once' or 'settle'" +
                               (s.mode == apply_mode::scatter
-                                   ? ", and 'scatter' belongs on the statements inside it" : ""));
+                                   ? ", and 'scatter' belongs on the statements inside it"
+                               : s.mode == apply_mode::place
+                                   ? ", and has no anchor; 'place' the rules inside it" : ""));
+                } else if (s.mode == apply_mode::place && cs.rule_id >= 0 &&
+                           !out.rules[(size_t)cs.rule_id].pairs.empty() &&
+                           out.rules[(size_t)cs.rule_id].pairs[0].graph >= 0) {
+                    error(s.loc, "'place' anchors a rule at a cell, and a graph rule has no "
+                          "anchor; apply it with 'once'");
                 } else if (s.mode == apply_mode::grow && !s.count) {
                     // Reductivity warning: a `grow` fixpoint over a rule whose
                     // write never invalidates its own match cannot terminate.

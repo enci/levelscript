@@ -1,0 +1,9 @@
+// E205: a graph rule has no anchor, so 'place' cannot apply it (section 6.7, check 68).
+// @expect error
+// @expect stderr-contains a graph rule has no anchor
+tag geo { room, hall }
+layers {
+    level: grid of geo
+    map: graph of level(nodes=room)
+}
+sequence main { resize(3, 3) place(0, 0) { map{?a} => a.level = hall } }

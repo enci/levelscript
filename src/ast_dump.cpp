@@ -168,6 +168,8 @@ struct printer {
         std::string head = mode_name(s.mode);
         if (s.count)
             head += std::string(s.count_percent ? " (percent " : " (count ") + expr_str(*s.count) + ")";
+        if (s.place_x && s.place_y)
+            head += " (at " + expr_str(*s.place_x) + " " + expr_str(*s.place_y) + ")";
         if (!s.inline_rule) {
             line("(" + head + " " + s.rule_name.text +
                  (s.has_args ? " (call" + args_str(s.args) + ")" : "") + guard + at(s.loc) + ")");
