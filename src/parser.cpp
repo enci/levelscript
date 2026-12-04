@@ -1,6 +1,9 @@
 #include "parser.hpp"
 #include "lexer.hpp"
 
+#include <algorithm>
+#include <cstdint>
+
 namespace ls {
 
 namespace {
@@ -165,7 +168,25 @@ struct parser {
         return make_expr(expr_kind::int_lit);
     }
 
-    // arg ::= expr | selector. A selector `g[m]` is one cell: an integer or a
+    // number_lit ::= '-'? INTEGER - a bare cell, a selector cell, or a graph
+    // write value. No whitespace separates the sign from its digits; `-3` is
+    // the value of `(-3)`, saturated to 32 bits. Operators occur only inside
+    // '( ... )', so a bare '-' here is always a sign.
+    bool at_number_lit() const {
+        return at(token_type::integer) ||
+               (at(token_type::minus) && peek(1).is(token_type::integer) &&
+                adjacent(peek(), peek(1)));
+    }
+    expr_ptr parse_number_lit() {
+        auto e = make_expr(expr_kind::int_lit);
+        bool neg = accept(token_type::minus);
+        long long v = eat().int_val;
+        e->int_val = neg ? std::max(-v, (long long)INT32_MIN) : v;
+        close(e->loc);
+        return e;
+    }
+
+    // arg ::= expr | selector. A selector `g[m]` is one cell: a number_lit or a
     // whitespace-free tag mask. Sema checks where one may stand.
     expr_ptr parse_arg() {
         if (!(at(token_type::ident) && peek(1).is(token_type::lbracket))) return parse_expr();
@@ -173,9 +194,8 @@ struct parser {
         e->ident = eat().text;
         eat();   // '['
         expr_ptr cell;
-        if (at(token_type::integer)) {
-            cell = make_expr(expr_kind::int_lit);
-            cell->int_val = eat().int_val;
+        if (at_number_lit()) {
+            cell = parse_number_lit();
         } else {
             cell = parse_tag_mask();
         }
@@ -476,10 +496,11 @@ struct parser {
             eat();
             return e;
         }
-        if (at(token_type::integer)) {
-            auto e = make_expr(expr_kind::int_lit);
-            e->int_val = eat().int_val;
-            return e;
+        if (at_number_lit()) return parse_number_lit();
+        if (at(token_type::minus)) {
+            error_at(peek(), "a bare '-' in a cell is a sign and touches its digits, as in -3; "
+                     "write an expression in parentheses, e.g. (0 - n)");
+            return nullptr;
         }
         if (at(token_type::lparen)) {   // '( expr )' — computed cell
             auto e = make_expr(expr_kind::paren);
@@ -888,7 +909,7 @@ struct parser {
     // ── write side: a recursive write term ───────────────────────────────────
 
     // graph_write ::= IDENT '.' IDENT '=' write_value
-    // write_value ::= INTEGER | tag_mask | '(' expr ')'
+    // write_value ::= number_lit | tag_mask | '(' expr ')'
     // Kept as a one-cell pattern whose `node` is the written node.
     bool parse_graph_write(pattern& p) {
         p.loc = loc();
@@ -898,9 +919,8 @@ struct parser {
         p.grid = {eat().text, prev_loc()};
         eat();   // '='
         expr_ptr v;
-        if (at(token_type::integer)) {
-            v = make_expr(expr_kind::int_lit);
-            v->int_val = eat().int_val;
+        if (at_number_lit()) {
+            v = parse_number_lit();
         } else if (at(token_type::lparen)) {
             v = make_expr(expr_kind::paren);
             eat();

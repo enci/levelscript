@@ -44,7 +44,7 @@ static void print_level(ls::level const& lv, std::ostream& out) {
         for (int y = 0; y < lv.height(); ++y) {
             for (int x = 0; x < lv.width(); ++x) {
                 int v = g.at(x, y);
-                if (v < 0)               out << '.';
+                if (g.is_empty(x, y))    out << '.';   // a number cell may hold -1
                 else if (g.is_number())  out << v;
                 else                     out << g.valueName(v)[0];
                 if (x + 1 < lv.width()) out << ' ';

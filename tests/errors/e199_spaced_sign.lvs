@@ -1,0 +1,6 @@
+// E199: a bare '-' in a cell is a sign and touches its digits (section 5.3).
+// @expect error
+// @expect stderr-contains a bare '-' in a cell is a sign
+layers { n: grid of number }
+rule r { n[.] => n[- 3] }
+sequence main { resize(1, 1) everywhere r }

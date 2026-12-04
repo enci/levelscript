@@ -180,7 +180,7 @@ sequence main {
 }
 ```
 
-See also: bsp, path, graph
+See also: bsp, path, distance, graph
 
 ## noise
 
@@ -372,7 +372,9 @@ See also: if, noise, any, weight
 
 ## distance
 
-The number of graph steps from node `n` to the nearest node of a target.
+How far away something is by route: as a function, the graph steps from node `n` to a target; as an operation, every cell's route cost from the nearest source, written into a number grid.
+
+**As a function**, `distance(n, t)`, inside an expression:
 
 - `n` - a node, bound by a graph pattern (`map[?n]`) or a graph block.
 - `t` - another node, or a selector such as `rooms[Start]`, meaning every node with a cell that matches.
@@ -390,7 +392,31 @@ rule open_if_unconnected<rotation=all> {
 }
 ```
 
-See also: reachable, farthest, neighbors, graph
+**As an operation**, `distance(from=..., into=...)`, a statement in a sequence. It writes the field that `path` searches, so rules can read it:
+
+- `from` - the source cells, each at distance 0. Several are allowed; each cell measures from the nearest.
+- `into` - a number grid. Every cell is overwritten.
+- `passable` *(optional)* - the cells a route may enter. Default: any cell that is non-empty in some layer, as for `path`.
+- `connectivity` *(optional, default 4)* - `4` for side neighbours, `8` to include diagonals.
+- `cost` *(optional, default 1)* - what it costs to step onto a cell, as for `path`. With the default, the distance is the number of steps.
+
+All arguments are named. It uses no randomness. Cells a route cannot reach, and cells outside `passable`, are left **empty**. An empty number cell reads as `0`, the same as a source, so `depth < 3` also holds where nothing is reachable. Match `depth[!.]` alongside the condition to test reachable cells only.
+
+```ls
+rule far_chest {
+    level[floor] marks[.] depth[!.]
+    where[ (depth > 20) ]
+    =>
+    marks[chest]
+}
+sequence main {
+    // ... carve floor, place a door ...
+    distance(from=door, passable=floor, into=depth)
+    scatter(3) far_chest
+}
+```
+
+See also: path, reachable, farthest, neighbors, voronoi, graph
 
 ## neighbors
 
@@ -533,14 +559,14 @@ See also: layers, number, graph
 
 The cell type of a numeric grid: `name: grid of number`.
 
-Number grids hold whole numbers, such as elevation, distance or zone ids from `bsp`, `voronoi` and `noise`. Match them with expressions in `where` cells, since pattern cells only test exact values. Also the type of input params: `size: number = 32`.
+Number grids hold whole numbers, such as elevation from `noise`, zone ids from `bsp` and `voronoi`, or route costs from `distance`. A pattern cell or selector tests an exact value, negative ones included: `n[-1]`, `count(zones[-1])`. Match ranges with expressions in `where` cells. Also the type of input params: `size: number = 32`.
 
 ```ls
 layers { elevation: grid of number }
 rule lowland { level[.] where[ (elevation < 30) ] => level[water] }
 ```
 
-See also: grid, where, params
+See also: grid, where, params, distance
 
 ## graph
 

@@ -1,0 +1,25 @@
+// Signed integer literals (0.19): in bare number cells, selectors, and graph
+// writes. A bare '-' before digits is always a sign (section 5.3).
+//
+// @seed=2
+// @expect run-ok
+
+tag geo { R, H }
+layers {
+    level: grid of geo
+    n:     grid of number
+    depth: grid of number
+    map:   graph of level(nodes=R, edges=H)
+}
+rule fill  { n[.] => n[-1] }
+rule pair  { n[-1 -1] => n[-3 2] }
+rule flip  { map { ?c } when (count(n[-3]) > 1) => c.depth = -7 }
+sequence main {
+    resize(5, 3)
+    once { level[* * * * *] => level[R H R . R] }
+    everywhere fill
+    once pair
+    once pair
+    once pair
+    everywhere flip
+}

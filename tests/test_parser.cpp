@@ -316,3 +316,27 @@ TEST_CASE("parser: golden ASTs") {
         CHECK(read_file(golden) == actual);
     }
 }
+
+TEST_CASE("parser: signed integer literals in cells, selectors, and graph writes") {
+    auto ast = parse_ok(
+        "rule r { n[-3 4] where[ (count(z[-1]) > 0) ] => n[-12 *] }\n"   // line 1
+        "rule g { m { ?c } => c.n = -7 }\n");                           // line 2
+    auto const& lhs = ast.rules[0].pairs[0].lhs[0];
+    CHECK(lhs.cells[0][0]->kind == expr_kind::int_lit);
+    CHECK(lhs.cells[0][0]->int_val == -3);
+    CHECK(span(lhs.cells[0][0]->loc) == "1:12-1:14");   // the sign included
+    CHECK(lhs.cells[0][1]->int_val == 4);
+    CHECK(ast.rules[0].pairs[0].rhs.pat.cells[0][0]->int_val == -12);
+    auto const& where = *ast.rules[0].pairs[0].lhs[1].cells[0][0]->args[0];   // ( ... > 0 )
+    auto const& sel = *where.args[0]->args[0];   // count(z[-1]) -> z[-1]
+    CHECK(sel.kind == expr_kind::selector);
+    CHECK(sel.args[0]->int_val == -1);
+    CHECK(ast.rules[1].pairs[0].rhs.pat.cells[0][0]->int_val == -7);
+    // a sign touches its digits; an operator belongs inside parentheses
+    CHECK(parse_fails("rule r { n[- 3] => n[0] }"));
+    CHECK(parse_fails("rule r { n[1 - 3] => n[0] }"));
+    CHECK(parse_fails("rule r { m { ?c } => c.n = - 7 }"));
+    // the sign does not spill into an expression's binary minus
+    auto e = parse_ok("rule r { n[(1 -3)] => n[0] }");
+    CHECK(e.rules[0].pairs[0].lhs[0].cells[0][0]->args[0]->kind == expr_kind::sub);
+}
