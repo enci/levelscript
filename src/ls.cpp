@@ -226,6 +226,14 @@ std::vector<cell_highlight> run::highlights() const {
     return out;
 }
 
+std::vector<var_binding> run::bindings() const {
+    std::vector<var_binding> out;
+    if (!s_) return out;
+    for (auto const& b : s_->m.bindings())
+        out.push_back({b.name, b.grid, b.col, b.row, b.graph, b.node});
+    return out;
+}
+
 level run::snapshot() const {
     return s_ ? level{s_->m.snapshot()} : level{};
 }

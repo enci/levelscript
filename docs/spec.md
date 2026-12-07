@@ -2122,6 +2122,7 @@ A `graph` is extracted once, when `level::graph` returns it, and is a self-conta
 | `int statement_index()` | Index, in the entry's body, of the statement the last step worked on (`-1` before the first step). Inside a nested sequence, this is the index of the entry-body statement that applied it. |
 | `std::vector<stmt_frame> stmt_stack()` | Position of the last step through nested sequences, outermost first. Frame 0 is a statement of the entry's body (its `index` equals `statement_index()`); each further frame is a statement inside the sequence applied by the frame before it. Empty before the first step. |
 | `std::vector<cell_highlight> highlights()` | Matched/written cells of the last application. Observe channel; populated only when started with `observe::on`. |
+| `std::vector<var_binding> bindings()` | The pattern variables the last application bound, in slot order. Observe channel, like `highlights()`. |
 
 Supporting types:
 
@@ -2129,6 +2130,7 @@ Supporting types:
 - `enum class observe { off, on }` - whether the run records highlights; off costs nothing.
 - `struct stmt_frame { int index; int iteration; int iterations; }` - one level of the statement stack. `index` is the statement's position in its enclosing list (the entry's body, or a nested sequence body). `iteration` is the 0-based iteration of the enclosing sequence application (always 0 for frame 0, since the entry runs once); `iterations` is that application's evaluated count, `-1` when it runs until stable.
 - `struct cell_highlight { enum class kind { match, write }; int layer; int x, y; kind what; }` - one highlighted cell: which layer/cell the last application matched or wrote. A graph-pattern binding cell or an attribute read at a cell highlights that cell in its graph's source layer (section 5.12); a graph rule highlights its assigned nodes' regions in the source layer and every cell its graph writes cover (section 5.13).
+- `struct var_binding { std::string name; int layer, x, y; std::string graph; int node; }` - one variable of the last application: its name without the `?`, its site (the binding cell, in a graph pattern its graph's source layer; `x` and `y` are -1 for a graph rule's variable, which binds a node, not a cell) and, for a node variable, the graph it ranges over and the node it bound (`graph` empty and `node` -1 otherwise).
 
 `run` is move-only (it owns the in-flight coroutine state). Dropping it mid-run is safe; `finish()` is the explicit skip-to-end.
 

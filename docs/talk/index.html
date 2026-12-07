@@ -7,9 +7,9 @@
   <link rel="icon" type="image/png" href="../img/levelscript.png">
   <link rel="stylesheet" href="../css/icons.css">
   <link rel="stylesheet" href="../css/ls-view.css">
+  <link rel="stylesheet" href="../css/ls-editor.css">
   <link rel="stylesheet" href="talk.css">
   <!-- three.js r170, vendored (vendor/three, MIT) so the deck runs offline; used by idea3d.js -->
-  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
 <div id="stage">
@@ -21,7 +21,7 @@
         <img src="../img/levelscript.svg" alt="" style="width:120px">
         <h1>LevelScript</h1>
         <p class="big" style="font-weight:500">Rewriting grids and graphs for procedural level design</p>
-        <p class="muted" style="margin-top:30px">Bojan Endrovski</p>
+        <p class="muted" style="margin-top:30px">Bojan Endrovski, Rafa Bidarra</p>
         <div class="unis"><img src="../img/delft.svg" alt="TU Delft"><img src="../img/buas.svg" alt="Breda University of Applied Sciences"></div>
       </div>
       <div class="col grow"><div class="w grow"></div>
@@ -33,18 +33,18 @@
 
   <!-- 2 -->
   <section class="slide" data-setup="problem">
-    <h2>A level is two things at once</h2>
+    <h2>A game level can be two things at once</h2>
     <div class="row">
       <div class="col grow"><div class="wa grow"></div>
-        <h3 style="margin-top:22px">A grid: <span class="muted" style="font-weight:400">where everything is</span></h3>
-        <p class="small muted">Tiles, walls, items. Local patterns: cellular automata, tile rewriting, WFC.</p>
+        <h3 style="margin-top:22px"><i class="ph ph-grid-nine ficon"></i> A grid: <span class="muted" style="font-weight:400">where is what, what does it look like?</span></h3>
+        <p class="small muted"><b class="tw floor">Floor tiles</b>, <b class="tw wall">walls</b>, <b class="tw door">doors</b>. Local patterns that can be manipulated via: cellular automata, tile rewriting, WFC.</p>
       </div>
       <div class="col grow"><div class="wb grow"></div>
-        <h3 style="margin-top:22px">A graph: <span class="muted" style="font-weight:400">how it plays</span></h3>
-        <p class="small muted">Rooms and connections: start, exit, locks, the critical path. Graph grammars, mission graphs.</p>
+        <h3 style="margin-top:22px"><i class="ph ph-graph ficon"></i> A graph: <span class="muted" style="font-weight:400">how is it connected and how will it play?</span></h3>
+        <p class="small muted">Rooms and connections: <b class="tw start">start</b>, <b class="tw exit">exit</b>, <b class="tw boss">boss</b>, <b class="tw reward">rewards</b>, the critical path. Graph grammars, mission graphs.</p>
       </div>
     </div>
-    <p style="margin-top:34px">Tools usually pick one, and the designer keeps the two in sync by hand.</p>
+    <p style="margin-top:34px">Most tools and methods pick one and build upon it. A handful allow a step that converts from one to the other, with the author (designer) being tasked with keeping the two in sync. <button class="reseedall" title="A new seed for both views (r)"><i class="ph ph-dice-five"></i> regenerate</button></p>
     <aside class="notes">Same level on both sides. Left the tile grid, right the room graph read out of it. Generators usually generate one and translate to the other in a separate step.</aside>
   </section>
 
@@ -114,7 +114,7 @@
     <h2>One rule application</h2>
     <div class="row">
       <div class="col" style="width:760px; gap:34px">
-        <pre class="code"></pre>
+        <pre class="code xs"></pre>
         <ol class="steps big">
           <li>Snapshot the grid stack</li>
           <li>Collect every candidate: each (anchor, variant) that matches, row-major</li>
@@ -282,7 +282,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
       <div class="col grow" style="gap:20px">
         <h3>Checked before it runs</h3>
         <pre class="code sm typed-src"></pre>
-        <pre class="code sm typed-err"></pre>
+        <div class="diag-list typed-err"></div>
         <p class="small muted">Tagsets, layers and parameters are checked at compile time; errors carry positions, and show as you type in the editor and the lab.</p>
       </div>
     </div>
@@ -330,18 +330,20 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
 
   <!-- 20 -->
   <section class="slide" data-setup="question">
-    <div class="row" style="align-items:center; gap:70px">
-      <div class="col grow" style="gap:60px; align-items:flex-end; text-align:right">
-        <h1 style="font-size:150px">Questions</h1>
-        <div style="font-size:34px; line-height:1.8">
-        <div><span class="muted">code</span> &nbsp;<a href="https://github.com/enci/levelscript" class="mono">github.com/enci/levelscript</a></div>
-        <div><span class="muted">lab</span> &nbsp;<a class="mono" href="https://enci.github.io/levelscript/lab.html">enci.github.io/levelscript/lab.html</a></div>
+    <div class="row" style="gap:60px">
+      <div class="col grow" style="gap:30px">
+        <div class="qhead">
+          <h1>Questions</h1>
+          <div class="qlinks">
+            <div><span class="muted">code</span> &nbsp;<a href="https://github.com/enci/levelscript" class="mono">github.com/enci/levelscript</a></div>
+            <div><span class="muted">lab</span> &nbsp;<a class="mono" href="https://enci.github.io/levelscript/lab.html">enci.github.io/levelscript/lab.html</a></div>
+          </div>
         </div>
-        <div class="unis" style="align-items:center"><img src="../img/levelscript.svg" alt="" style="height:90px; opacity:0.85"><img src="../img/delft.svg" alt="TU Delft"><img src="../img/buas.svg" alt="Breda University of Applied Sciences"></div>
+        <pre class="code sm qcode"></pre>
       </div>
-      <div class="col" style="width:640px; height:880px"><div class="w grow"></div></div>
+      <div class="col" style="width:620px"><div class="w grow"></div></div>
     </div>
-    <aside class="notes">The question mark is generated too: one rule stamps a 5x7 glyph into a mask, upscale blows it up, a rim rule seals the edge and a drunkard's walk carves the inside. demos/question.lvs.</aside>
+    <aside class="notes">The question mark is a LevelScript level, made by the program in the editor (its rules folded; click to open them, edit to rerun): one rule stamps a 5x7 glyph into a mask, upscale blows it up, a rim rule seals the edge and a drunkard's walk carves a cave inside. Then plain rules paint it with the platformer tileset: two ordered rules pick the terrain tile from the open sides, one more places gems and plants. demos/question.lvs.</aside>
   </section>
 
   <div id="progress"></div>
@@ -350,6 +352,8 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
 
 <script src="../wasm/ls_wasm.js"></script>
 <script src="../js/samples-data.js"></script>
+<script src="../js/editor-model.js"></script>
+<script src="../js/cm-editor.js"></script>
 <script src="../js/ls-view.js"></script>
 <script src="talk.js"></script>
 </body>

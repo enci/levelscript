@@ -1,24 +1,63 @@
-// The "?" on the last slide: a blocky glyph stamped by one rule, then a cave carved inside it.
-tag shape { Q, P }             // the hook, the dot
-tag geo   { W, R, F, G }       // wall, rim, floor, gem
+// The "?": a glyph stamped by one rule, a cave carved in it
+tag shape { Q, P }                    // the hook, the dot
+// wall, rim, floor, gem
+tag geo   { W, R, F, G, rock = W|R, air = F|G }
 
 layers {
-    mask:  grid of shape       // @view=hidden
-    level: grid of geo         // @view=fill
+    mask:  grid of shape     // @view=hidden
+    level: grid of geo       // @view=fill
+    back:  grid of number    // @view=tiles @tileset=Platformer
+    tiles: grid of number    // @view=tiles @tileset=Platformer
 }
 
 // the rim: glyph cells next to the outside, never carved
 rule rim<rotation=all> { mask[!. .] => level[R *] }
 
-// a drunkard's walk that carves only through wall, so it stays inside the glyph
+// a drunkard's walk through wall only, so it stays inside
 rule walk<rotation=all> { level[F W] => level[* F] }
+
+// sky and a skyline outside, the cave left dark
+rule backdrop { ordered
+    level[!air] where[(y < 36)] => back[(180 + mod(x, 4))]
+    level[!air] where[(y == 36)] => back[(200 + mod(x, 4))]
+    level[!air] => back[(220 + mod(x, 4))]
+}
+
+// the tileset's 4x4 terrain block: the column by the
+// open sides left and right, the row by above and below
+rule tile_col { ordered
+    level[!rock rock !rock] => tiles[* 0 *]
+    level[!rock rock *]     => tiles[* 1 *]
+    level[* rock !rock]     => tiles[* 3 *]
+    level[* rock *]         => tiles[* 2 *]
+}
+rule tile_row { ordered
+    level[!rock, rock, !rock] tiles[*, ?c, *] => tiles[*, (c), *]
+    level[!rock, rock, *] tiles[*, ?c, *] => tiles[*, (c + 20), *]
+    level[*, rock, !rock] tiles[*, ?c, *] => tiles[*, (c + 140), *]
+    level[*, rock, *] tiles[*, ?c, *] => tiles[*, (c + 120), *]
+}
+
+// gems, and grass and mushrooms on the floors
+rule props { any
+    level[G] => tiles[67]
+    (weight=3) level[F, rock] tiles[., *] => { any
+        (weight=4) tiles[*, *]
+        tiles[124, *]  tiles[125, *]  tiles[128, *]
+    }
+}
 
 sequence main {
     resize(5, 7)
     once {
-        mask[. . . . ., . . . . ., . . . . ., . . . . ., . . . . ., . . . . ., . . . . .]
-        =>
-        mask[* Q Q Q *, Q Q * Q Q, * * * Q Q, * * Q Q *, * * Q * *, * * * * *, * * P * *]
+        mask[.] => mask[
+            * Q Q Q *,
+            * * * Q *,
+            * * * Q *,
+            * Q Q Q *,
+            * Q * * *,
+            * * * * *,
+            * P * * *]
     }
     upscale(6, 6)
     pad(1)
@@ -26,6 +65,10 @@ sequence main {
     everywhere { mask[!.] level[.] => level[W] }
     scatter(3) { mask[Q] level[W] => level[F] }
     once { mask[P] level[W] => level[F] }
-    grow(600) walk                          // @speed=3
-    scatter(7) { level[F F F] => level[* G *] }
+    grow(150) walk                          // @speed=3
+    scatter(6) { level[F, rock] => level[G, *] }
+    everywhere backdrop
+    everywhere tile_col                     // @speed=0
+    everywhere tile_row                     // @speed=0
+    everywhere props
 }

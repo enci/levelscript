@@ -12,7 +12,7 @@ import {
     highlightActiveLineGutter, highlightActiveLine, drawSelection, hoverTooltip, Tooltip,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, insertTab, indentLess, toggleLineComment } from '@codemirror/commands';
-import { indentUnit, bracketMatching, indentOnInput } from '@codemirror/language';
+import { indentUnit, bracketMatching, indentOnInput, codeFolding, foldEffect, unfoldAll } from '@codemirror/language';
 import {
     autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, snippetCompletion,
     Completion, CompletionContext as CMContext, CompletionResult,
@@ -49,6 +49,36 @@ const lexPlugin = ViewPlugin.fromClass(class {
     constructor(view: EditorView) { this.decorations = lexDecorations(view.state.doc.toString()); }
     update(u: ViewUpdate) { if (u.docChanged) this.decorations = lexDecorations(u.state.doc.toString()); }
 }, { decorations: v => v.decorations });
+
+// ---------- the running statement's line (the talk deck follows a playing run) ----------
+const setRunLine = StateEffect.define<number[]>();   // 1-based lines; none: []
+const runLineDeco = Decoration.line({ class: 'cm-lvs-run' });
+const runLineField = StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(deco, tr) {
+        deco = deco.map(tr.changes);
+        for (const e of tr.effects) if (e.is(setRunLine)) {
+            const doc = tr.state.doc, at = [...new Set(e.value.filter(n => n >= 1 && n <= doc.lines))].sort((a, b) => a - b);
+            deco = Decoration.set(at.map(n => runLineDeco.range(doc.line(n).from)));
+        }
+        return deco;
+    },
+    provide: f => EditorView.decorations.from(f),
+});
+
+// ---------- folds: the lines a host hides (the deck shows an excerpt of a whole file) ----------
+// The placeholder says how many lines it hides; a click opens it (codeFolding's default).
+const folding = codeFolding({
+    placeholderDOM(view, onclick, prepared) {
+        const el = document.createElement('span');
+        el.className = 'cm-foldPlaceholder';
+        el.textContent = '⋯ ' + prepared + (prepared === 1 ? ' line' : ' lines');
+        el.title = 'Show the hidden lines';
+        el.onclick = onclick;
+        return el;
+    },
+    preparePlaceholder(state, range) { return state.doc.lineAt(range.to).number - state.doc.lineAt(range.from).number; },
+});
 
 // ---------- pattern-cell backgrounds (editor-model.js cellRanges), pushed after inspection ----------
 const setCells = StateEffect.define<{ from: number; to: number; color: string }[]>();
@@ -227,6 +257,8 @@ function create(o: EditorOptions) {
         lexPlugin,
         cellField,
         inspField,
+        runLineField,
+        folding,
         lintGutter(),
         autocompletion({ override: [lvsCompletion], icons: false }),
         hoverTooltip((v, pos): Tooltip | null => {
@@ -290,6 +322,25 @@ function create(o: EditorOptions) {
             const len = view.state.doc.length;
             const list = diags.map(d => ({ ...d, from: Math.min(d.from, len), to: Math.min(d.to, len) }));
             view.dispatch(setDiagnostics(view.state, list), { effects: [setCells.of(cells), setInsp.of(insp)] });
+        },
+        // hide these 1-based inclusive line ranges, each behind one placeholder (the rest unfolds)
+        fold(ranges: [number, number][]) {
+            unfoldAll(view);
+            const doc = view.state.doc, effects: StateEffect<unknown>[] = [];
+            for (const [a, b] of ranges) {
+                if (a > b || a < 1 || b > doc.lines) continue;
+                // from the end of the line before (the start of the file for line 1) to the end of the last hidden line
+                const from = a > 1 ? doc.line(a - 1).to : 0, to = doc.line(b).to;
+                if (to > from) effects.push(foldEffect.of({ from, to }));
+            }
+            if (effects.length) view.dispatch({ effects });
+        },
+        // mark 1-based lines as the running statements (the innermost last: it is scrolled into view)
+        runLines(ns: number[]) {
+            const doc = view.state.doc, last = ns.length ? ns[ns.length - 1] : 0;
+            const effects: StateEffect<unknown>[] = [setRunLine.of(ns)];
+            if (last >= 1 && last <= doc.lines) effects.push(EditorView.scrollIntoView(doc.line(last).from, { y: 'nearest' }));
+            view.dispatch({ effects });
         },
         focus: () => view.focus(),
         destroy: () => view.destroy(),

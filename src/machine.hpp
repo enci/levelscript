@@ -109,6 +109,16 @@ struct highlight {
     bool is_write;
 };
 
+// One pattern variable of the last application, for the observe channel: its
+// site (grid, row, col; -1 for a graph pair's variable, which has none) and,
+// for a node variable, the graph and the node it bound.
+struct binding {
+    std::string name;
+    int grid{-1}, row{-1}, col{-1};
+    std::string graph;   // empty: not a node variable
+    int node{-1};
+};
+
 // The interpreter for one run: owns the grids and the PRNG, executes the
 // program as a coroutine. There is exactly one of these per generate()/begin()
 // and exactly one implementation of the execution model.
@@ -133,6 +143,7 @@ public:
     // written cells. Off by default — the release path skips the recording.
     void set_observe(bool on) { observe_ = on; }
     std::vector<highlight> const& highlights() const { return highlights_; }
+    std::vector<binding> const& bindings() const { return bindings_; }
     // Where the last event happened: outermost first; empty before the first.
     std::vector<frame> const& frames() const { return frames_; }
 
@@ -172,7 +183,7 @@ private:
     stack_state capture() const;
     // The begin event of the statement the frames now point at.
     step_event begin_event(int top) {
-        if (observe_) highlights_.clear();   // nothing matched yet
+        if (observe_) { highlights_.clear(); bindings_.clear(); }   // nothing matched yet
         return step_event{step_event::kind::begin, top};
     }
     bool unchanged_since(stack_state const& s) const;
@@ -338,6 +349,7 @@ private:
     int                             cur_nodes_{0};
     bool                            observe_{false};
     std::vector<highlight>          highlights_;
+    std::vector<binding>            bindings_;
 };
 
 }  // namespace ls::internal

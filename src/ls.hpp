@@ -161,6 +161,17 @@ struct cell_highlight {
     kind what;
 };
 
+/// One pattern variable of the last application (observe channel): `name`
+/// without the '?'; its site `layer`, `x`, `y` (x and y -1 for a variable of a
+/// graph rule, which binds a node, not a cell); for a node variable, the
+/// `graph` it ranges over and the `node` it bound (empty and -1 otherwise).
+struct var_binding {
+    std::string name;
+    int layer{-1}, x{-1}, y{-1};
+    std::string graph;
+    int node{-1};
+};
+
 /// One level of run::stmt_stack(): `index` is the statement's position in
 /// its enclosing list (the entry's body, or a nested sequence body);
 /// `iteration` is the 0-based iteration of the enclosing sequence
@@ -211,6 +222,8 @@ public:
     bool at_statement_begin() const;
     /// Matched/written cells of the last application.
     std::vector<cell_highlight> highlights() const;
+    /// The pattern variables the last application bound, in slot order.
+    std::vector<var_binding> bindings() const;
 
 private:
     friend class generator;

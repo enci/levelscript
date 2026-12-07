@@ -102,20 +102,8 @@
   const lightTheme = () => document.documentElement.dataset.theme === 'light';
   const toHsl = LV.toHsl;
 
-  // Tag-value colours are shared by the map and the editor, and the map leads: the editor tints
-  // each value with its map colour (editorTint below).
-  // A map colour as an editor background. Hue and saturation are kept; lightness is
-  // pulled into a band per theme, so near-black walls still show on the dark editor, white
-  // pieces still show on the light one, and the text on top stays readable.
-  const TINT_BAND = { dark: [26, 36], light: [76, 86] };
-  function editorTint(color) {
-    const hsl = toHsl(color);
-    if (!hsl) return color;
-    const [lo, hi] = TINT_BAND[lightTheme() ? 'light' : 'dark'];
-    const l = lo + (hi - lo) * (hsl[2] / 100);          // keep the order of light and dark values
-    const sat = Math.min(hsl[1], lightTheme() ? 75 : 45); // vivid colours are toned down behind text
-    return 'hsl(' + hsl[0].toFixed(0) + ' ' + sat.toFixed(0) + '% ' + l.toFixed(1) + '%)';
-  }
+  // the editor's tag-value backgrounds: the map's colours, toned for behind text (js/ls-view.js)
+  const editorTint = LV.editorTint;
 
   // ---------- the widget ----------
   // A runnable generator: editable source, seed + params, Run, and stepping through

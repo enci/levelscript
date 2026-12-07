@@ -107,6 +107,35 @@
     });
     pre.innerHTML = out.join('');
   }
+  // The site's editor (../js/cm-editor.js) in place of a slide's <pre class="code">: the whole
+  // file, the lines outside `ranges` (as renderCode takes them) folded behind a placeholder.
+  // onEdit(src) once typing settles. Without the editor bundle: renderCode, and null.
+  const EDIT_SETTLE_MS = 450;
+  function codeEditor(pre, src, fileName, ranges, onEdit) {
+    if (!window.LVS_CM) { renderCode(pre, src, ranges); return null; }
+    LV.editorCss();
+    const host = document.createElement('div');
+    host.className = pre.className + ' editor';
+    host.style.cssText = pre.style.cssText;
+    pre.replaceWith(host);
+    let t = null;
+    const ed = window.LVS_CM.create({ parent: host, doc: src, fileName, label: 'LevelScript source: ' + fileName,
+      onChange: v => { clearTimeout(t); t = setTimeout(() => onEdit(v), EDIT_SETTLE_MS); } });
+    ed.host = host; host.lsEditor = ed;   // for the console
+    const lines = src.replace(/\s+$/, '').split('\n'), n = src.split('\n').length;
+    if (typeof ranges === 'function') ranges = ranges(lines);
+    if (ranges && typeof ranges[0] === 'number') ranges = [ranges];
+    if (ranges) {
+      const hide = [];
+      let at = 1;
+      ranges.slice().sort((a, b) => a[0] - b[0]).forEach(([a, b]) => { if (a > at) hide.push([at, a - 1]); at = Math.max(at, b + 1); });
+      if (at <= n) hide.push([at, n]);
+      // a range of blank lines only (the file's last newline) is not worth a placeholder
+      ed.fold(hide.filter(([a, b]) => b >= a && lines.slice(a - 1, b).some(l => l.trim())));
+    }
+    return ed;
+  }
+
   // the lines from `sequence <name>` to its closing brace, as a range
   function seqRange(name) {
     return lines => {
@@ -119,13 +148,6 @@
   // ---------- drawing: ../js/ls-view.js, shared with the site ----------
   const LV = window.LsView;
   const EMPTY = '#15231f';
-  // for idea3d.js: device pixels, a cell's value as the inspector writes it, the tip beside the pointer
-  const pixelScale = LV.pixelScale;
-  function cellText(layer, cell) {
-    if (layer.isNumber) return cell === null ? '·' : String(cell);
-    return cell.length ? cell.map(esc).join(' | ') : '·';
-  }
-  const placeTip = (tip, over, e) => LV.placeTip(tip, e);
 
   // ---------- live widget ----------
   // A run on a slide, drawn by the shared view (chips, legend, inspector, status) and paced by
@@ -192,12 +214,33 @@
         ((insp.symbols && insp.symbols.modules) || []).forEach(n => { if (files[n]) sources[n] = files[n]; });
         this.view.setInspection(insp, sources);
         this.seqLines = LV.statementLines(this.src);
-        if (this.o.code) renderCode(this.o.code, this.src, this.o.codeRange);
+        if (this.o.code && this.o.editor !== false) {
+          this.ed = codeEditor(this.o.code, this.src, this.name, this.o.codeRange, v => this.edited(v));
+          LV.editorPaint(this.ed, this.view, this.src, insp, this.name);
+        } else if (this.o.code) renderCode(this.o.code, this.src, this.o.codeRange);
         this.begin();
         if (this.o.autoplay && this.visible()) this.play();
       } catch (e) { this.fail(String(e.message || e)); }
     }
     fail(msg) { this.err.textContent = msg; this.err.hidden = false; }
+    // the slide's code was edited: inspect it, paint the editor, and run it again unless it has errors
+    edited(src) {
+      this.src = src;
+      let insp = null;
+      try { insp = JSON.parse(this.mod.inspect_json(src, this.name, this.resolve)); } catch (e) { insp = null; }
+      const files = window.LVS_FILES || {}, sources = { [this.name]: src };
+      ((insp && insp.symbols && insp.symbols.modules) || []).forEach(n => { if (files[n]) sources[n] = files[n]; });
+      this.view.setInspection(insp, sources);
+      this.seqLines = LV.statementLines(src);
+      LV.editorPaint(this.ed, this.view, src, insp, this.name);
+      if (!insp || (insp.diagnostics || []).some(d => d.severity === 'error')) {
+        this.pause(); this.view.setStatus('compile error · hover the underline for the message', true); return;
+      }
+      const was = this.playing() || this.o.autoplay;
+      this.begin();
+      if (was) this.play();
+      else if (this.id >= 0) { this.state = JSON.parse(this.mod.run_finish(this.id)); this.draw(); }
+    }
     begin() {
       this.pause();
       if (this.id >= 0) this.mod.run_end(this.id);
@@ -253,6 +296,11 @@
     }
     // the running statements, highlighted in the slide's code panel
     followCode() {
+      if (this.ed) {
+        const st = this.state;
+        this.ed.runLines(!st || st.done ? [] : (st.stack || []).map(f => (this.seqLines[f.sequence] || [])[f.index]).filter(l => l !== undefined).map(l => l + 1));
+        return;
+      }
       const pre = this.o.code; if (!pre || !this.seqLines) return;
       pre.querySelectorAll('.ln.cur').forEach(e => e.classList.remove('cur'));
       const st = this.state; if (!st || st.done) return;
@@ -297,17 +345,28 @@
     problem(el) {
       const opts = { file: 'rooms.lvs', seed: 3, compact: true, views: { zones: 'hidden', route: 'hidden', rooms: 'hidden' } };
       const a = new Live(el.querySelector('.wa'), opts);
-      const b = new Live(el.querySelector('.wb'), Object.assign({}, opts, { graph: 'map', views: { zones: 'hidden', route: 'hidden', rooms: 'hidden', level: 'faint' } }));
+      const b = new Live(el.querySelector('.wb'), Object.assign({}, opts, { graph: 'map', graphColor: 'rooms', views: { zones: 'hidden', route: 'hidden', rooms: 'hidden', level: 'faint' } }));
       [a, b].forEach(w => w.ready.then(() => w.act('finish')));
+      // one seed for both, so they stay the same level
+      el.querySelector('.reseedall').addEventListener('click', () => {
+        const s = Math.floor(Math.random() * 1e6);
+        [a, b].forEach(w => { w.seed = s; w.begin(); w.act('finish'); });
+      });
       return [a, b];
     },
     anatomy(el) {
-      const w = new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 1, code: el.querySelector('pre') });
+      const w = new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 1, code: el.querySelector('pre'), editor: false });
       w.ready.then(() => {
+        // each part of the program in one bubble of its colour
         const parts = [['part-tags', 0, 0], ['part-layers', 2, 4], ['part-rules', 6, 16], ['part-seq', 18, 99]];
-        el.querySelectorAll('pre .ln').forEach(ln => {
-          const i = +ln.dataset.line, p = parts.find(([, a, b]) => i >= a && i <= b);
-          if (p) ln.classList.add(p[0]);
+        const lns = [...el.querySelectorAll('pre .ln')];
+        parts.forEach(([cls, a, b]) => {
+          const mine = lns.filter(ln => +ln.dataset.line >= a && +ln.dataset.line <= b);
+          if (!mine.length) return;
+          const box = document.createElement('span');
+          box.className = 'part ' + cls;
+          mine[0].before(box);
+          mine.forEach(ln => box.appendChild(ln));
         });
       });
       return [w];
@@ -328,7 +387,7 @@
       return [];
     },
     apply(el) {
-      return [new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 2, transform: t => t.replace('resize(32, 20)', 'resize(16, 10)'), code: el.querySelector('pre'), codeRange: [11, 13] })];
+      return [new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 2, transform: t => t.replace('resize(32, 20)', 'resize(16, 10)'), code: el.querySelector('pre'), codeRange: [[11, 13], [19, 26]] })];
     },
     modes(el) {
       const ws = [];
@@ -355,15 +414,31 @@
     },
     // slide 17: a typo, compiled for real; the error is the compiler's own text
     typed(el) {
+      // a typo, compiled for real as you type: the site's editor underlines it, the list under it is
+      // the compiler's diagnostics (fix the typo and it clears)
       const src = 'tag geo { wall, floor }\n\nlayers {\n    level: grid of geo\n}\n\nrule fill { level[.] => level[flor] }\n';
-      renderCode(el.querySelector('.typed-src'), src);
-      const out = el.querySelector('.typed-err');
+      const name = 'dungeon.lvs', list = el.querySelector('.typed-err');
+      const view = new LV.View({ canvas: document.createElement('canvas') });
       loadRuntime().then(mod => {
-        const id = mod.run_begin(src + '\nsequence main { resize(8, 4)  everywhere fill }\n', 'dungeon.lvs', 1, 'main', undefined, undefined);
-        if (id >= 0) { mod.run_end(id); out.textContent = '(no error?)'; return; }
-        out.innerHTML = mod.run_last_error().trim().split('\n').map(l =>
-          esc(l).replace(/^([^:]+:\d+:\d+:)( error:)/, '<span class="tk-cm">$1</span><span class="tk-op">$2</span>')).join('\n');
-      }).catch(e => { out.textContent = String(e.message || e); });
+        const check = text => {
+          let insp = null;
+          try { insp = JSON.parse(mod.inspect_json(text, name)); } catch (e) { insp = null; }
+          view.setInspection(insp);
+          const rows = LV.editorPaint(ed, view, text, insp, name);
+          list.innerHTML = '';
+          if (!rows.length) { list.innerHTML = '<div class="diag-row ok">' + name + ' · no errors</div>'; return; }
+          rows.forEach(r => {
+            const row = document.createElement(r.at === null ? 'div' : 'button');
+            row.className = 'diag-row ' + r.severity;
+            row.innerHTML = '<span class="tk-cm">' + esc((r.module ? r.module + ': ' : name + ':') + r.line + ':' + r.col) + '</span> <span class="tk-op">' + r.severity + ':</span> ' + esc(r.message);
+            if (r.at !== null) { row.type = 'button'; row.onclick = () => ed.goTo(r.at); }
+            list.appendChild(row);
+          });
+        };
+        const ed = codeEditor(el.querySelector('.typed-src'), src, name, null, check);
+        if (ed) check(src);
+        else list.textContent = '(the editor bundle js/cm-editor.js is missing)';
+      }).catch(e => { list.textContent = String(e.message || e); });
       return [];
     },
     graphrules(el) {
@@ -403,14 +478,16 @@
           file: 'idea.lvs', seed: 3, code: el.querySelector('pre'), codeRange: [[10, 28]],
           pace: { 1: { dur: 1.4 }, 2: { dur: 0.05, fx: 0.5 }, 3: { batch: 10 }, 4: { dur: 2.2, writeAt: 1.15, graph: true } },
           onStatement: i => ideas.forEach(d => d.classList.toggle('on', i < 0 || (LIT[i] || []).includes(d.dataset.k)))
-        }, { loadRuntime, demo, parseMeta, renderCode, hlLine, esc, cellText, placeTip, pixelScale });
+        }, { loadRuntime, demo, parseMeta, codeEditor, hlLine });
         proxy.w.ready.then(() => { proxy.queued.forEach(([f, a]) => f !== 'play' && proxy.w[f](...a)); if (!proxy.w.visible()) proxy.w.pause(); });
       }).catch(e => { host.textContent = '3D view failed to load: ' + e.message; });
       return [proxy];
     },
     question(el) {
-      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, autoplay: true, loop: true, compact: true, bare: true,
-        views: { mask: 'hidden' }, colors: { W: '#1f4a3e', R: '#f5dd7e', F: '#3fc46e', G: '#ffffff' } })];
+      // the full widget, its tiles drawn with the site's Platformer tileset, the program beside it
+      // floor and gems dark, so the carving reads as the cave the tiles leave dark
+      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, autoplay: true, code: el.querySelector('pre'), codeRange: seqRange('main'),
+        colors: { W: '#2f6b57', R: '#f5dd7e', F: '#12201c', G: '#12201c' } })];
     },
     full(el) {
       // with its room graph on top, nodes coloured by the role the graph rules give them ('g' toggles)
@@ -451,6 +528,7 @@
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // a chip's view menu keeps its keys
+    if (e.target.closest && e.target.closest('.cm-editor')) { if (e.key === 'Escape') e.target.blur(); return; }   // typing in an editor; Esc leaves it
     const w = (widgets[cur] || [])[0];
     switch (e.key) {
       case 'ArrowRight': case 'PageDown': show(cur + 1); break;
@@ -461,7 +539,7 @@
       case '.': w && w.act('step'); break;
       case 'n': w && w.act('next'); break;
       case 'f': (widgets[cur] || []).forEach(x => x.act('finish')); break;
-      case 'r': w && w.act('dice'); break;
+      case 'r': { const all = slides[cur].querySelector('.reseedall'); if (all) all.click(); else if (w) w.act('dice'); break; }
       case 'g': (widgets[cur] || []).forEach(x => x.toggleGraph && x.toggleGraph()); break;
       case 'v': if (slides[cur].dataset.setup === 'idea') w.act('view'); break;
       case 'h': notes.classList.toggle('show'); break;

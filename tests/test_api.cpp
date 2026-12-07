@@ -572,6 +572,64 @@ TEST_CASE("api: observe channel reports highlights and statement index") {
     CHECK(g2.highlights().empty());
 }
 
+static const std::string bind_src = R"(
+tag geo { W, F, D }
+layers {
+    level: grid of geo
+    mark:  grid of geo
+    map:   graph of level(nodes=F, edges=D)
+}
+rule join { level[F W F] map[?a * ?b] when (a != b) => level[* D *] }
+rule pick { map { ?n } => n.mark = D }
+sequence main {
+    resize(3, 1)
+    everywhere { level[.] => level[F] }
+    once { level[* F *] => level[* W *] }
+    once join
+    once pick
+}
+)";
+
+// Step to the next application of statement `index` of main.
+static bool step_to(ls::run& g, int index) {
+    while (g.step())
+        if (g.statement_index() == index && !g.highlights().empty()) return true;
+    return false;
+}
+
+TEST_CASE("api: observe channel reports the variables an application bound") {
+    auto gen = make(bind_src);
+    auto g = gen.run(gen.sequence("main"), 1, ls::step_mode::application, ls::observe::on);
+
+    // a grid rule's node variables: their sites, and the node covering each
+    REQUIRE(step_to(g, 3));
+    auto b = g.bindings();
+    REQUIRE(b.size() == 2);
+    CHECK(b[0].name == "a");
+    CHECK(b[1].name == "b");
+    CHECK(b[0].layer == 0);
+    CHECK(b[0].x == 0); CHECK(b[0].y == 0);
+    CHECK(b[1].x == 2); CHECK(b[1].y == 0);
+    CHECK(b[0].graph == "map");
+    CHECK(b[0].node == 0);
+    CHECK(b[1].node == 1);
+
+    // a graph rule's variable: a node, no cell
+    REQUIRE(step_to(g, 4));
+    b = g.bindings();
+    REQUIRE(b.size() == 1);
+    CHECK(b[0].name == "n");
+    CHECK(b[0].x == -1);
+    CHECK(b[0].layer == 0);   // the graph's source
+    CHECK(b[0].graph == "map");
+    CHECK((b[0].node == 0 || b[0].node == 1));   // the door joins them, they stay two nodes
+
+    // observe off: nothing recorded
+    auto g2 = gen.run(gen.sequence("main"), 1, ls::step_mode::application);
+    g2.finish();
+    CHECK(g2.bindings().empty());
+}
+
 TEST_CASE("api: mid-batch snapshot shows the accumulating writes") {
     auto gen = make(fill_src);   // 8x4 all-fill = 32 applications
     auto g = gen.run(gen.sequence("main"), 42, ls::step_mode::application);

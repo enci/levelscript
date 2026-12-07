@@ -18,7 +18,7 @@
   --match: #ffffff;
   --write: #ff3df2;
   --tk-kw: #f5dd7e; --tk-ty: #6fd8c0; --tk-fn: #8fd3ff; --tk-num: #ffb286; --tk-cm: #6b8179;
-  --tk-op: #ff8fb1; --tk-var: #c9a7ff;
+  --tk-op: #ff8fb1; --tk-var: #c9a7ff; --tk-dir: #8fb8a8; --tk-str: #a8e07a;
 }
 
 * { box-sizing: border-box; }
@@ -77,36 +77,63 @@ a { color: var(--ls-green); }
    the TU Delft logo's height and at 0.80 of the BUas logo's, so centred logos need the BUas one
    moved down by 0.45 x (TU Delft height) - 0.30 x (BUas height). */
 .footer .right img + img { height: 26px; position: relative; top: 5.7px; }
-.slide[data-setup=question] .footer .right img { display: none; }   /* already large on the slide */
 .footer .pg { margin-left: 14px; min-width: 3.2em; text-align: right; }
 .unis { display: flex; gap: 48px; align-items: center; margin-top: 18px; }
 .unis img { height: 68px; opacity: 0.9; }
 .unis img[alt^=Breda] { height: 58px; position: relative; top: 13.2px; }   /* see .footer above */
 
 /* ---------- code ---------- */
-pre.code {
+.code {
   flex: none; margin: 0; font-family: var(--mono); font-size: 25px; line-height: 1.42;
   background: rgba(0,0,0,0.28); border: 1px solid var(--line); border-radius: 14px;
   padding: 20px 26px; overflow: hidden; white-space: pre; tab-size: 4;
 }
-pre.code.sm { font-size: 21px; }
-pre.code.xs { font-size: 19px; }
+.code.sm { font-size: 21px; }
+.code.xs { font-size: 19px; }
 pre.code .ln { display: block; border-radius: 6px; padding: 0 8px; margin: 0 -8px; transition: background 120ms; }
 pre.code .ln.cur { background: rgba(245, 221, 126, 0.16); box-shadow: inset 4px 0 0 var(--ls-yellow); }
 pre.code .ln.dim { opacity: 0.35; }
 .tk-kw { color: var(--tk-kw); } .tk-ty { color: var(--tk-ty); } .tk-fn { color: var(--tk-fn); }
 .tk-num { color: var(--tk-num); } .tk-cm { color: var(--tk-cm); font-style: italic; }
 .tk-op { color: var(--tk-op); } .tk-var { color: var(--tk-var); }
+.tk-dir { color: var(--tk-dir); font-style: italic; } .tk-str { color: var(--tk-str); }
 
-/* anatomy labels on slide 4 */
-pre.code .ln[data-part] { position: relative; }
-.part-tags   { box-shadow: inset 6px 0 0 #ffb286; }
-.part-layers { box-shadow: inset 6px 0 0 #6fd8c0; }
-.part-rules  { box-shadow: inset 6px 0 0 #8fd3ff; }
-.part-seq    { box-shadow: inset 6px 0 0 #c9a7ff; }
+/* the site's editor (../css/ls-editor.css) in a code panel: the panel's frame and type size */
+/* a fixed box: the rest of its column, whatever the folds open (it scrolls inside), in type a step smaller */
+.code.editor { display: flex; flex-direction: column; padding: 12px 8px 12px 0; white-space: normal; flex: 1 1 0; min-height: 0; font-size: 22px; }
+.code.editor.sm { font-size: 19px; }
+.code.editor.xs { font-size: 17px; }
+.code.editor:focus-within { border-color: var(--ls-green); box-shadow: 0 0 0 2px rgba(63, 196, 110, 0.2); }
+.code.editor .cm-editor { flex: 1 1 0; min-height: 0; height: 100%; font: inherit; line-height: 1.42; }
+.code.editor .cm-scroller { overflow: auto; }
+.code.editor .cm-content { padding: 0; }
+.code.editor .cm-line { padding: 0 8px 0 6px; }
+.code.editor .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.code.editor .cm-gutters { font-size: 0.72em; padding-left: 6px; }
+.code.editor .cm-tooltip { font-size: 18px; }
+/* tool directives (// @speed=…, @view=…) are for the tools: kept, but quiet */
+.code.editor .tk-dir { opacity: 0.4; }
+.code.editor .cm-lvs-run { background: rgba(245, 221, 126, 0.16); box-shadow: inset 4px 0 0 var(--ls-yellow); }
+.slide .diag-list { margin-top: 0; max-height: none; font: 19px/1.4 var(--mono); }
+.slide .diag-row { font: inherit; text-align: left; color: var(--text); padding: 8px 12px; }
+.slide .diag-row.ok { border-left-color: var(--ls-green); color: var(--muted); }
+
+/* slide 4: each part of the program in one bubble of its colour */
+pre.code .part { display: block; margin: 0 -14px; padding: 2px 12px; border-radius: 12px;
+  border: 2px solid var(--part); background: color-mix(in srgb, var(--part) 9%, transparent); }
+.part-tags   { --part: #ffb286; }
+.part-layers { --part: #6fd8c0; }
+.part-rules  { --part: #8fd3ff; }
+.part-seq    { --part: #c9a7ff; }
 .partlegend { display: flex; gap: 10px 28px; flex-wrap: wrap; font-size: 21px; margin-top: 14px; }
 .partlegend span { display: inline-flex; align-items: center; gap: 10px; }
 .partlegend i { width: 18px; height: 18px; border-radius: 4px; display: inline-block; }
+
+/* the last slide: the title and links over the program, beside the level it makes */
+.qhead { display: flex; flex-direction: column; gap: 22px; }
+.qhead h1 { font-size: 130px; }
+.qlinks { font-size: 30px; line-height: 1.6; }
+.code.qcode { flex: 1; }
 
 /* ---------- live widget ---------- */
 .lw { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -160,24 +187,20 @@ h2 .k code { font-size: 0.85em; color: var(--ls-yellow); }
 .idea p { font-size: 21px; line-height: 1.35; color: var(--muted); }
 .i3 { position: relative; min-height: 0; border-radius: 14px;
   background: radial-gradient(ellipse at 50% 40%, rgba(63,196,110,0.07), transparent 70%); }
-.i3 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-.i3 canvas:active { cursor: grabbing; }
-.i3 .lbls { position: absolute; inset: 0; pointer-events: none; }
-.i3 .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--mono); font-size: 22px; line-height: 1.2; }
-.i3 .lbl > div { position: absolute; right: 18px; top: 0; transform: translateY(-50%); text-align: right; }
-.i3 .lbl b { display: block; color: #6fd8c0; font-size: 26px; }
-.i3 .lbl span { display: block; color: var(--muted); font-size: 19px; }
-.i3 .lbl[data-k=map] b { color: var(--ls-yellow); }
-.i3 .tag { position: absolute; left: 0; top: 0; font-family: var(--mono); font-weight: 700; font-size: 24px; color: #0b1512;
-  background: var(--tk-var); border-radius: 8px; padding: 1px 9px; margin: -40px 0 0 -24px; }
-.i3 .cap { position: absolute; left: 22px; bottom: 18px; right: 22px; font-family: var(--mono); pointer-events: none;
+.i3 .ls3d { overflow: visible; }   /* the labels may stand left of the box */
+.i3 .ls3d .lbl { font-size: 22px; }
+.i3 .ls3d .lbl > div { right: 18px; }
+.i3 .ls3d .lbl b { font-size: 26px; }
+.i3 .ls3d .lbl span { font-size: 19px; }
+.i3 .ls3d .tag { font-size: 24px; background: var(--tk-var); border-radius: 8px; padding: 1px 9px; translate: -50% -110%; }
+.i3 .ls3d .hint { left: 22px; top: 16px; font-size: 19px; }
+.i3 .ls3d .hint b { font-family: var(--mono); color: var(--text); }
+.i3 .cap { position: absolute; z-index: 1; left: 22px; bottom: 18px; right: 22px; font-family: var(--mono); pointer-events: none;
   text-shadow: 0 0 6px #0b1512, 0 0 12px #0b1512, 0 1px 2px #000; }
 .i3 .cap .stmt { font-size: 24px; }
 .i3 .cap .bind { font-size: 21px; color: var(--muted); margin-top: 6px; line-height: 1.45; min-height: 2.9em; }
-.i3 .state { position: absolute; right: 22px; top: 16px; font-family: var(--mono); font-size: 19px; color: var(--muted); pointer-events: none; }
-.i3 .hint { position: absolute; left: 22px; top: 16px; font-size: 19px; color: var(--muted); opacity: 0.8; pointer-events: none; }
-.i3 .hint b { font-family: var(--mono); color: var(--text); }
-.i3 .err { position: absolute; inset: 20px; color: #ffb3c4; font-family: var(--mono); font-size: 20px; white-space: pre-wrap; }
+.i3 .state { position: absolute; z-index: 1; right: 22px; top: 16px; font-family: var(--mono); font-size: 19px; color: var(--muted); pointer-events: none; }
+.i3 .err { position: absolute; z-index: 2; inset: 20px; color: #ffb3c4; font-family: var(--mono); font-size: 20px; white-space: pre-wrap; }
 
 /* ---------- slides 5-19 ---------- */
 code.plain { font-size: 0.9em; color: var(--ls-green); }
@@ -214,3 +237,18 @@ pre.code.typed-err { color: var(--text); border-color: rgba(255, 92, 138, 0.45);
 .i3 .cell-tip span { display: inline-block; min-width: 5.5em; color: var(--muted); }
 .i3 .cell-tip i { color: var(--muted); font-style: normal; }
 .i3 .cell-tip .on span { color: #6fd8c0; }
+
+/* tag words in running text, in the colour the widgets draw that tag (ls-view.js NAMED) */
+.tw { font-weight: 600; }
+.tw.start { color: #3fe0a5; }
+.tw.exit { color: #ff5c8a; }
+.tw.boss { color: #f25c54; }
+.tw.reward { color: #f5c542; }
+
+/* the site index's feature icons: a Phosphor glyph filled with the brand gradient */
+.ficon { font-size: 1.15em; vertical-align: -0.15em; margin-right: 0.1em;
+         background: var(--grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.tw.floor { color: #cfdca4; }
+.tw.door { color: #c98a3c; }
+/* the wall colour is nearly the slide background, so the word sits on a wall-coloured patch */
+.tw.wall { color: #cfdca4; background: #26413a; padding: 0 0.25em; border-radius: 4px; box-shadow: inset 0 0 0 1px #3f6358; }

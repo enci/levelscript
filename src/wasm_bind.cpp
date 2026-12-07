@@ -205,6 +205,25 @@ std::string state_json(session const& s, ls::level const& lvl) {
     emit_frames(o, s, begin ? s.left : std::vector<ls::stmt_frame>{}, s.entered);
     o += ",\"highlights\":";
     emit_highlights(o, s.r);
+    // [{"name","layer","x","y"[,"graph","node"]}]: the variables the last application bound
+    o += ",\"bindings\":[";
+    {
+        bool first = true;
+        for (auto const& b : s.r.bindings()) {
+            if (!first) o += ",";
+            first = false;
+            o += "{\"name\":";
+            js(o, b.name);
+            o += ",\"layer\":" + std::to_string(b.layer) + ",\"x\":" + std::to_string(b.x) + ",\"y\":" + std::to_string(b.y);
+            if (!b.graph.empty()) {
+                o += ",\"graph\":";
+                js(o, b.graph);
+                o += ",\"node\":" + std::to_string(b.node);
+            }
+            o += "}";
+        }
+    }
+    o += "]";
     o += ",\"level\":";
     emit_level(o, lvl);
     o += "}";

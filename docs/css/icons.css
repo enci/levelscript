@@ -31,6 +31,7 @@
 .ph-caret-double-right:before { content: "\e12a"; }
 .ph-circle-half:before { content: "\e18c"; }
 .ph-code:before { content: "\e1bc"; }
+.ph-cube:before { content: "\e1da"; }
 .ph-dice-five:before { content: "\e1ee"; }
 .ph-download-simple:before { content: "\e20c"; }
 .ph-fast-forward:before { content: "\e6a6"; }

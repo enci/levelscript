@@ -140,3 +140,22 @@
 .lvs-widget .legend em { font-style: normal; opacity: 0.7; }
 /* a graph layer's chip: toggles its overlay */
 .lvs-widget .chip.graph { padding-right: 0.7rem; }
+
+/* ---- the 3D view (js/ls-3d.js): over the canvas' box, which keeps the size ---- */
+.ls3d { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.ls3d canvas, .lvs-widget .canvas-wrap .ls3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0;
+  display: block; cursor: grab; touch-action: none; }
+.ls3d canvas:active { cursor: grabbing; }
+.ls3d .lbls { position: absolute; inset: 0; pointer-events: none; }
+.ls3d .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--mono); line-height: 1.2; }
+.ls3d .lbl > div { position: absolute; right: 0.8rem; top: 0; transform: translateY(-50%); text-align: right; }
+.ls3d .lbl b { display: block; color: #6fd8c0; font-size: 0.8rem; }
+[data-theme=light] .ls3d .lbl b { color: #0f8c72; }
+[data-theme=light] .ls3d .lbl.graph b { color: #a07a10; }
+.ls3d .lbl span { display: block; color: var(--muted); font-size: 0.66rem; }
+.ls3d .lbl.graph b { color: var(--ls-yellow, #f5dd7e); }
+.ls3d .tag { position: absolute; left: 0; top: 0; font-family: var(--mono); font-weight: 700; font-size: 0.8rem; color: #0b1512;
+  background: #c9a7ff; border-radius: 6px; padding: 0 0.35em; transform-origin: 0 0; translate: -50% -100%; pointer-events: none; }
+.ls3d .tag.hide { display: none; }
+.ls3d .hint { position: absolute; left: 0.8rem; top: 0.6rem; font-size: 0.66rem; color: var(--muted); opacity: 0.8; pointer-events: none; }
+.lvs-widget .chip.mode3d i { font-size: 0.95em; vertical-align: -0.1em; }

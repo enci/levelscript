@@ -747,6 +747,21 @@ bool machine::grids_differ() const {
 void machine::record_highlights(compiled_pair const& pair, match const& m) {
     if (!observe_) return;
     highlights_.clear();
+    bindings_.clear();
+    for (int s = 0; s < (int)pair.var_names.size(); ++s) {
+        binding b;
+        b.name = pair.var_names[(size_t)s];
+        if (pair.graph >= 0) {
+            b.grid = prog_->graphs[(size_t)pair.graph].source;
+            b.graph = prog_->graphs[(size_t)pair.graph].name;
+            b.node = assigned_[(size_t)(m.nodes + s)];
+        } else {
+            auto const& site = pair.var_sites[(size_t)s];
+            b.grid = site.grid; b.row = m.row + site.r; b.col = m.col + site.c;
+            if (site.graph >= 0) { b.graph = prog_->graphs[(size_t)site.graph].name; b.node = (int)site_value(site, m.row, m.col); }
+        }
+        bindings_.push_back(std::move(b));
+    }
     if (pair.graph >= 0) {   // assigned regions in the source, and every cell the extents may write
         graph_data const& g = graph(pair.graph);
         int src = prog_->graphs[(size_t)pair.graph].source;

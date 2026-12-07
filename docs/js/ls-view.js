@@ -3,6 +3,8 @@
 // the legend, the cell inspector, the status line, and @speed/@hold playback. A host makes a View
 // for its canvas, hands it the compiler's inspection of the program, and renders run states into it;
 // the host keeps its own controls. window.LsView.
+// The 3D view (js/ls-3d.js, three.js) is a module of its own, imported the first time a widget's
+// 3D chip is switched on, so pages that never use it load none of it.
 (function () {
   'use strict';
 
@@ -159,6 +161,11 @@
     try { return new URL('../', document.currentScript.src); } catch (e) { return new URL('./', location.href); }
   })();
   const TILE_PICKS = 'lvs.tilesets.v1';
+  // js/ls-3d.js, next to this script; imported once, on demand
+  const LS3D_URL = (() => { try { return new URL('ls-3d.js', document.currentScript.src).href; } catch (e) { return new URL('js/ls-3d.js', location.href).href; } })();
+  let ls3d = null;
+  const load3D = () => ls3d || (ls3d = import(LS3D_URL).catch(e => { ls3d = null; throw e; }));
+  const hasWebGL = () => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } };
   const tilePicks = (() => { try { return JSON.parse(window.localStorage.getItem(TILE_PICKS)) || {}; } catch (e) { return {}; } })();
   function tilesetFor(name) {
     if (!name) return null;
@@ -333,6 +340,16 @@
       return named(key) || (slot !== undefined ? paletteAt(slot) : hashColor(key));
     }
     color(layer, cell) { return layer.isNumber ? numberColor(cell) : this.tagColor(this.layerTag[layer.name], cell[0]); }
+    // a cell's colour as its view draws it: the ramps by the run's range, everything else color()
+    viewColor(layer, view, cell) {
+      const r = this.rampRange[layer.name] || { lo: 0, hi: 0 };
+      if (view === 'ramp' && layer.isNumber) return rampColor(r.hi > r.lo ? (cell - r.lo) / (r.hi - r.lo) : 0.5);
+      if (view === 'diverge' && layer.isNumber) {
+        const m = Math.max(1, Math.max(-r.lo, r.hi));
+        return cell < 0 ? ramp(DIVERGE_NEG, -cell / m) : ramp(DIVERGE_POS, cell / m);
+      }
+      return this.color(layer, cell);
+    }
     shape(layer, cell) {
       const at = layer.isNumber ? cell : (this.valueIndex[layer.name] || {})[cell[0]] ?? strHash(cell[0]);
       return SHAPES[((at % SHAPES.length) + SHAPES.length) % SHAPES.length];
@@ -380,8 +397,8 @@
       this.widenRanges(lvl);
       this.buildChips(lvl);
       this.drawLegend(lvl);
-      this.draw(state);
-      this.buildChips(lvl);   // the text-too-small hint depends on the cell size just drawn
+      if (this.s3) this.s3.show(state, this.o.show3d);
+      else { this.draw(state); this.buildChips(lvl); }   // the text-too-small hint depends on the cell size just drawn
       this.showTip();
       this.setStatus(this.statusText(state, ms));
     }
@@ -443,7 +460,6 @@
           }
           return;
         }
-        const range = view === 'ramp' || view === 'diverge' ? this.rampRange[layer.name] || { lo: 0, hi: 0 } : null;
         const slot = view === 'corner' ? corners++ % 4 : 0;   // TL, TR, BR, BL
         const r = Math.max(1.5 * k, cs * 0.36), leg = cs * 0.5;
         // tiles: the value is the tile's index, row by row from the top left, as in the debugger;
@@ -455,12 +471,7 @@
           const cell = at(x, y); if (isEmpty(layer, cell)) continue;
           const x0 = ox + x * cs, y0 = oy + y * cs;
           if (ts) { if (cell >= 0 && cell < count) g.drawImage(ts.img, (cell % perRow) * ts.w, Math.floor(cell / perRow) * ts.h, ts.w, ts.h, x0, y0, cs, cs); continue; }
-          if (view === 'ramp') { g.fillStyle = rampColor(range.hi > range.lo ? (cell - range.lo) / (range.hi - range.lo) : 0.5); g.fillRect(x0, y0, cs, cs); continue; }
-          if (view === 'diverge') {
-            const m = Math.max(1, Math.max(-range.lo, range.hi));
-            g.fillStyle = cell < 0 ? ramp(DIVERGE_NEG, -cell / m) : ramp(DIVERGE_POS, cell / m);
-            g.fillRect(x0, y0, cs, cs); continue;
-          }
+          if (view === 'ramp' || view === 'diverge') { g.fillStyle = this.viewColor(layer, view, cell); g.fillRect(x0, y0, cs, cs); continue; }
           g.fillStyle = this.color(layer, cell);
           if (view === 'shape') drawShape(g, this.shape(layer, cell), x0 + cs / 2, y0 + cs / 2, r, k);
           else if (view === 'corner') {
@@ -519,7 +530,7 @@
       const box = this.o.chips; if (!box) return;
       const small = this.geom && this.geom.cs / this.geom.k < TEXT_MIN_CELL;
       const key = lvl.layers.map((l, i) => l.name + ':' + l.isNumber + ':' + this.view(l, i) + ':' + ((tilesetFor(this.tilesets[l.name]) || {}).name || '')).join(',') +
-        '|' + (this.graphNames || []).map(n => n + ':' + this.o.graphs[n].show).join(',') + ':' + small;
+        '|' + (this.graphNames || []).map(n => n + ':' + this.o.graphs[n].show + ':' + !!this.o.graphs[n].prisms).join(',') + ':' + small + ':' + !!this.want3D + !!this.s3;
       if (key === this.chipsKey) return;
       this.chipsKey = key;
       box.innerHTML = '';
@@ -565,8 +576,53 @@
         name.textContent = n + ' ⬡'; name.title = 'Show or hide the graph ' + n + ' over the grid';
         name.onclick = () => { o.show = !o.show; redraw(); };
         c.appendChild(name);
+        // in 3D, the graph's nodes alone, or each over a prism of its region, up from the layer it is read from
+        if (this.s3) {
+          const menu = document.createElement('select');
+          menu.className = 'chip-view'; menu.title = 'How the graph is drawn in 3D';
+          menu.setAttribute('aria-label', 'Graph view of ' + n);
+          [['nodes', 'nodes'], ['prisms', 'prisms']].forEach(([v, t]) => menu.add(new Option(t, v)));
+          menu.value = o.prisms ? 'prisms' : 'nodes';
+          menu.onchange = () => { o.prisms = menu.value === 'prisms'; menu.blur(); redraw(); };
+          c.appendChild(menu);
+        }
         box.appendChild(c);
       });
+      if (this.o.allow3d !== false && hasWebGL()) {
+        const c = document.createElement('span'), name = document.createElement('span');
+        c.className = 'chip mode3d' + (this.want3D ? ' on' : '');
+        name.innerHTML = '<i class="ph ph-cube"></i> ' + (this.want3D && !this.s3 ? '3D…' : '3D');
+        name.title = this.want3D ? 'Back to the flat view' : 'The layers as a stack in 3D: drag to orbit, scroll to zoom';
+        name.onclick = () => this.set3D(!this.want3D);
+        c.appendChild(name);
+        box.appendChild(c);
+      }
+    }
+
+    // ---- 3D: the stack of layers and its graphs (js/ls-3d.js), over the canvas while on ----
+    set3D(on) {
+      this.want3D = on;
+      this.chipsKey = '';
+      const redraw = () => { if (this.last) this.render(this.last, this.ms); };
+      if (!on) {
+        if (this.s3) { this.s3.dispose(); this.s3 = null; }
+        this.canvas.style.visibility = '';
+        redraw();
+        return Promise.resolve(null);
+      }
+      if (this.s3) return Promise.resolve(this.s3);
+      redraw();   // the chip shows it is loading
+      return load3D().then(m => {
+        if (!this.want3D || this.s3) return this.s3;
+        try { this.s3 = new m.Stack3D(this, this.canvas.parentElement, this.o.opts3d || {}); }
+        catch (e) { this.want3D = false; this.setStatus('3D needs WebGL, which this browser has turned off', true); return null; }
+        // a graph is a plate of its own in 3D: show them all, the chips still hide them
+        (this.graphNames || []).forEach(n => { this.o.graphs[n].show = true; });
+        this.canvas.style.visibility = 'hidden';
+        this.chipsKey = '';
+        redraw();
+        return this.s3;
+      }, e => { this.want3D = false; this.chipsKey = ''; this.setStatus('the 3D view failed to load', true); redraw(); return null; });
     }
     toggleGraphs() {
       const any = (this.graphNames || []).some(n => this.o.graphs[n].show);
@@ -625,8 +681,46 @@
     }
   }
 
+  // ---------- the editor (js/cm-editor.js): its colours and diagnostics from an inspection ----------
+  // Tag-value colours are shared by the map and the editor, and the map leads: the editor tints
+  // each value with its map colour (editorTint below).
+  // A map colour as an editor background. Hue and saturation are kept; lightness is
+  // pulled into a band per theme, so near-black walls still show on the dark editor, white
+  // pieces still show on the light one, and the text on top stays readable.
+  const TINT_BAND = { dark: [26, 36], light: [76, 86] };
+  function editorTint(color) {
+    const hsl = toHsl(color);
+    if (!hsl) return color;
+    const [lo, hi] = TINT_BAND[lightTheme() ? 'light' : 'dark'];
+    const l = lo + (hi - lo) * (hsl[2] / 100);          // keep the order of light and dark values
+    const sat = Math.min(hsl[1], lightTheme() ? 75 : 45); // vivid colours are toned down behind text
+    return 'hsl(' + hsl[0].toFixed(0) + ' ' + sat.toFixed(0) + '% ' + l.toFixed(1) + '%)';
+  }
+
+  // Paint an editor from an inspection of its text: tag-value backgrounds in the map's colours (view's),
+  // and the file's diagnostics as underlines. Returns the diagnostics' rows (editor-model.js) for a list.
+  function editorPaint(ed, view, src, insp, fileName) {
+    const model = window.LVS_model;
+    if (!ed || !model) return [];
+    const color = info => info.number !== undefined ? editorTint(numberColor(info.number)) : editorTint(view.tagColor(info.tag, info.name));
+    const bgs = insp ? model.cellRanges(src, insp, window.LVS_EDITOR, fileName, color) : [];
+    const rows = insp ? model.diagnosticRanges(src, insp, fileName).rows : [];
+    const lint = rows.filter(r => r.at !== null && r.from !== null)
+      .map(r => ({ from: r.from, to: r.to, severity: r.severity === 'error' ? 'error' : 'warning', message: r.message }));
+    ed.paint(insp, bgs, lint);
+    return rows;
+  }
+  // the pattern-cell colours of both themes, as CSS variables, once per page
+  function editorCss() {
+    if (editorCss.done || !window.LVS_model || !window.LVS_EDITOR) return;
+    editorCss.done = true;
+    const st = document.createElement('style');
+    st.textContent = window.LVS_model.cellVarsCss(window.LVS_EDITOR);
+    document.head.appendChild(st);
+  }
+
   window.LsView = {
-    View, player, resolver, statementLines, esc, toHsl, pixelScale, cssScale, placeTip,
+    View, player, resolver, statementLines, esc, toHsl, pixelScale, cssScale, placeTip, load3D, editorTint, editorPaint, editorCss,
     named, numberColor, paletteAt, NAMED, PALETTE, VIEWS, EXTRA_VIEWS, TILESETS, PLAY_FPS
   };
 })();

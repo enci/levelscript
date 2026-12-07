@@ -1,0 +1,78 @@
+/* The LevelScript editor (js/cm-editor.js, CodeMirror) inside an .editor frame, and the
+   diagnostics list under it. Shared by the site (the frame itself is in style.css) and the talk
+   deck (talk/talk.css sizes it for slides). Colours come from the page's theme variables. */
+
+/* CodeMirror (js/cm-editor.js): fills the frame, colours from the theme variables */
+.editor .cm-editor { height: 100%; background: none; color: var(--text); font: 0.8rem/1.55 var(--mono); }
+.editor .cm-editor.cm-focused { outline: none; }
+.editor .cm-scroller { font: inherit; line-height: inherit; overflow: auto; }
+.editor .cm-content { padding: 1rem 0; caret-color: var(--hi); }
+.editor .cm-line { padding: 0 1.2rem 0 0.6rem; }
+.editor .cm-cursor { border-left: 2px solid var(--hi); }
+.editor .cm-gutters { background: none; border: 0; color: color-mix(in srgb, var(--muted) 45%, transparent); padding-left: 0.4rem; }
+.editor .cm-gutter-lint { width: 0.9em; }
+.editor .cm-activeLineGutter { background: none; color: var(--muted); }
+.editor .cm-activeLine { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.editor .cm-editor:not(.cm-focused) .cm-activeLine { background: none; }
+.editor .cm-editor:not(.cm-focused) .cm-activeLineGutter { color: inherit; }
+.editor .cm-selectionBackground, .editor .cm-focused .cm-selectionBackground,
+.editor .cm-content ::selection { background: rgba(63, 196, 110, 0.3) !important; }
+.editor .cm-selectionMatch { background: color-mix(in srgb, var(--hi) 18%, transparent); }
+.editor .cm-matchingBracket { background: color-mix(in srgb, var(--ls-green) 25%, transparent); outline: 1px solid color-mix(in srgb, var(--ls-green) 60%, transparent); }
+.editor .cm-nonmatchingBracket { color: #ef476f; }
+.editor .cm-cell { border-radius: 2px; }
+/* diagnostics: wavy underlines, as before */
+.editor .cm-lintRange-error { background: none; text-decoration: underline wavy #ef476f; text-decoration-skip-ink: none; }
+.editor .cm-lintRange-warning { background: none; text-decoration: underline wavy #f5b83d; text-decoration-skip-ink: none; }
+.editor .cm-lintPoint-error::after { border-bottom-color: #ef476f; }
+.editor .cm-lintPoint-warning::after { border-bottom-color: #f5b83d; }
+/* tooltips: completion, hover, lint, search panel */
+.editor .cm-tooltip {
+  background: var(--tip-bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  font: 0.8rem/1.45 var(--mono);
+}
+.editor .cm-tooltip-autocomplete > ul { font: inherit; max-height: 16em; }
+.editor .cm-tooltip-autocomplete > ul > li { padding: 0.1rem 0.6rem; }
+.editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: color-mix(in srgb, var(--ls-green) 30%, transparent); color: var(--text); }
+.editor .cm-completionDetail { color: var(--muted); font-style: normal; margin-left: 1rem; }
+.editor .cm-completionMatchedText { text-decoration: none; color: var(--hi); font-weight: 700; }
+.editor .cm-lvs-hover { padding: 0.4rem 0.7rem; max-width: 36rem; }
+.editor .cm-lvs-hover code { display: block; margin-top: 0.3rem; padding: 0; background: none; color: var(--muted); white-space: pre-wrap; }
+.editor .cm-lvs-hover b { color: var(--hi); }
+.editor .cm-diagnostic { padding: 0.35rem 0.7rem; border-left-width: 4px; }
+.editor .cm-diagnostic-error { border-left-color: #ef476f; }
+.editor .cm-diagnostic-warning { border-left-color: #f5b83d; }
+.editor .cm-panels { background: var(--bg-2); color: var(--text); border-color: var(--line); }
+.editor .cm-panel.cm-search { font: 0.8rem var(--sans); padding: 0.4rem 0.6rem; }
+.editor .cm-panel.cm-search input, .editor .cm-panel.cm-search button {
+  font: 0.8rem var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 0.15rem 0.4rem;
+}
+.editor .cm-searchMatch { background: color-mix(in srgb, var(--hi) 30%, transparent); }
+
+/* the running statement, while the deck plays a run */
+.editor .cm-lvs-run { background: color-mix(in srgb, var(--hi) 14%, transparent); box-shadow: inset 3px 0 0 var(--hi); }
+/* hidden lines (an excerpt of a file): one placeholder, a click opens them */
+.editor .cm-foldPlaceholder { display: inline-block; margin-left: 0.6em; padding: 0 0.5em; border-radius: 999px; cursor: pointer;
+  font-size: 0.8em; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid var(--line); }
+.editor .cm-foldPlaceholder:hover { color: var(--text); border-color: var(--ls-green); }
+
+.diag-list { margin-top: 0.7rem; display: grid; gap: 2px; max-height: 10rem; overflow: auto; }
+.diag-list[hidden] { display: none; }
+.diag-row {
+  text-align: left;
+  font: 0.78rem/1.5 var(--mono);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid #ef476f;
+  border-radius: 4px;
+  padding: 0.35rem 0.7rem;
+}
+.diag-row.warning { border-left-color: #f5b83d; }
+button.diag-row { cursor: pointer; }
+button.diag-row:hover, .diag-row.active { border-color: var(--ls-green); background: rgba(63, 196, 110, 0.12); }
+
