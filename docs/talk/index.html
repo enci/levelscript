@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LevelScript - talk</title>
   <link rel="icon" type="image/png" href="../img/levelscript.png">
+  <link rel="stylesheet" href="../css/icons.css">
+  <link rel="stylesheet" href="../css/ls-view.css">
   <link rel="stylesheet" href="talk.css">
   <!-- three.js r170, vendored (vendor/three, MIT) so the deck runs offline; used by idea3d.js -->
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
@@ -23,7 +25,7 @@
         <div class="unis"><img src="../img/delft.svg" alt="TU Delft"><img src="../img/buas.svg" alt="Breda University of Applied Sciences"></div>
       </div>
       <div class="col grow"><div class="w grow"></div>
-        <p class="small muted" style="text-align:right; margin-top:10px">Live: <code>samples/games/roguelike/roguelike.lvs</code>, running in this page</p>
+        <p class="small muted" style="text-align:right; margin-top:10px">Live: the <code>roguelike_decorated.lvs</code> sample, running in this page</p>
       </div>
     </div>
     <aside class="notes">Everything on these slides that moves is the actual LevelScript runtime, compiled to WebAssembly, running the program as I talk.</aside>
@@ -71,7 +73,7 @@
         <pre class="code" style="font-size:20px"></pre>
 </div>
       <div class="col grow"><div class="w grow"></div>
-        <div class="legend">
+        <div class="partlegend">
           <span><i style="background:#ffb286"></i>tags: the values a cell can hold</span>
           <span><i style="background:#6fd8c0"></i>layers: grids and graphs</span>
           <span><i style="background:#8fd3ff"></i>rules: match ⇒ write</span>
@@ -83,50 +85,76 @@
   </section>
 
   <!-- 5 -->
+  <section class="slide" data-setup="picture">
+    <h2>A rule is a picture <span class="k">· match ⇒ write</span></h2>
+    <pre class="code" style="align-self:flex-start; font-size:32px; padding:22px 34px"><span class="tk-kw">rule</span> walk&lt;rotation=all&gt; { level<span class="tk-op">[</span>head * *<span class="tk-op">]</span> <span class="tk-op">=&gt;</span> level<span class="tk-op">[</span>floor head *<span class="tk-op">]</span> }</pre>
+    <div class="row" style="gap:80px; margin-top:44px">
+      <div class="col" style="gap:30px">
+        <div class="bigpair"></div>
+        <div class="tokens">
+          <div><code>head</code><span>a tag value</span></div>
+          <div><code>*</code><span>anything; on the right, keep what is there</span></div>
+          <div><code>.</code><span>empty; on the right, clear</span></div>
+          <div><code>!.</code><span>anything but empty</span></div>
+          <div><code>wall|door</code><span>either value</span></div>
+          <div><code>?a</code><span>bind the value, compare it in <code>when</code></span></div>
+        </div>
+      </div>
+      <div class="col grow" style="gap:22px">
+        <h3><code class="plain">rotation=all</code>: four variants, for free</h3>
+        <div class="variants pairs"></div>
+        <p class="small muted">The compiler turns one pattern into its four turns. A rule body may also list alternatives with weights, and patterns span several layers at once.</p>
+      </div>
+    </div>
+    <aside class="notes">The pattern is drawn the way the level looks. head moves one step: the cell behind it becomes floor. The * cells match anything and are left alone, so they are in neither footprint. rotation=all is the four turns; symmetry gives mirrors too.</aside>
+  </section>
+
+  <!-- 6 -->
   <section class="slide" data-setup="apply">
     <h2>One rule application</h2>
     <div class="row">
-      <div class="col" style="width:820px; gap:28px">
+      <div class="col" style="width:760px; gap:34px">
         <pre class="code"></pre>
-        <div class="variants pairs"></div>
-        <p class="small muted" style="margin-top:-8px"><code>rotation=all</code> compiles one pattern into four variants. Each matching (anchor, variant) is a candidate.</p>
-        <ol class="steps" style="margin-top:4px">
+        <ol class="steps big">
           <li>Snapshot the grid stack</li>
-          <li>Collect every candidate, row-major</li>
-          <li>Pick one (<code>once</code>, <code>grow</code>) or shuffle all (<code>everywhere</code>, <code>scatter</code>)</li>
-          <li>Write; the next step sees the result</li>
+          <li>Collect every candidate: each (anchor, variant) that matches, row-major</li>
+          <li>Pick one (<code>once</code>, <code>grow</code>) or shuffle them all (<code>everywhere</code>, <code>scatter</code>)</li>
+          <li>Write; the next application sees the result</li>
         </ol>
       </div>
       <div class="col grow"><div class="w grow"></div>
         <div class="keylegend"><span><b style="border-color:var(--match)"></b>matched</span><span><b style="border-color:var(--write)"></b>written</span><span class="mono">grow(150) walk</span></div>
       </div>
     </div>
-    <aside class="notes">Step with '.' to show single applications: white = read footprint, magenta = write footprint. The * cells are in neither footprint, so they show no box.</aside>
-  </section>
-
-  <!-- 6 -->
-  <section class="slide" data-setup="modes">
-    <h2>Modes: how often, and what each application sees</h2>
-    <pre class="code" style="align-self:flex-start; margin-bottom:28px">rule spread&lt;rotation=all&gt; { level[floor .] =&gt; level[* floor] }</pre>
-    <div class="row" style="gap:26px; flex:0 0 380px">
-      <div class="grow" data-mode="once"></div>
-      <div class="grow" data-mode="scatter(12)"></div>
-      <div class="grow" data-mode="everywhere"></div>
-      <div class="grow" data-mode="grow(40)"></div>
-      <div class="grow" data-mode="settle(3)"></div>
-    </div>
-    <div class="row" style="gap:26px; flex:0 0 auto; margin-top:22px">
-      <p class="small grow muted">one uniform pick</p>
-      <p class="small grow muted">up to N from one batch</p>
-      <p class="small grow muted">one batch, every non-conflicting match</p>
-      <p class="small grow muted">N steps, each sees the last</p>
-      <p class="small grow muted">batch sweeps until nothing changes</p>
-    </div>
-    <p style="margin-top:30px">Batch modes match against one snapshot. Step modes take a new snapshot after every application. <button class="playall" style="font-size:22px; margin-left:20px">▶ play all</button></p>
-    <aside class="notes">Same seed, same three seeds of floor in every panel. everywhere grows exactly one ring: every candidate saw the grid as the statement started. settle(3) is three such sweeps. grow is a random walk-like blob because each step re-matches.</aside>
+    <aside class="notes">Step with '.' to show single applications: white = read footprint, magenta = write footprint. The * cells are in neither footprint, so they show no box. Candidates are collected in row-major order and picked with the pinned draw, which is what makes a seed name one level.</aside>
   </section>
 
   <!-- 7 -->
+  <section class="slide" data-setup="modes">
+    <h2>Step modes <span class="k">· every application sees the last</span></h2>
+    <pre class="code" style="align-self:flex-start; margin-bottom:34px">rule spread&lt;rotation=all&gt; { level[floor .] =&gt; level[* floor] }</pre>
+    <div class="row" style="gap:60px">
+      <div class="col grow"><div class="grow" data-mode="once"></div><p class="modecap"><code>once</code> one uniform pick from every candidate</p></div>
+      <div class="col grow"><div class="grow" data-mode="grow(40)"></div><p class="modecap"><code>grow(N)</code> up to N steps, a new snapshot after each</p></div>
+    </div>
+    <p style="margin-top:30px">Step modes re-match after every write: growth follows itself. <button class="playall">▶ play both</button></p>
+    <aside class="notes">Same seed, same three seeds of floor in both panels. once adds one cell. grow re-matches after every step, so the blob wanders like a random walk: each step sees the one before.</aside>
+  </section>
+
+  <!-- 8 -->
+  <section class="slide" data-setup="modes">
+    <h2>Batch modes <span class="k">· every application sees the same snapshot</span></h2>
+    <pre class="code" style="align-self:flex-start; margin-bottom:34px">rule spread&lt;rotation=all&gt; { level[floor .] =&gt; level[* floor] }</pre>
+    <div class="row" style="gap:44px">
+      <div class="col grow"><div class="grow" data-mode="scatter(12)"></div><p class="modecap"><code>scatter(N)</code> up to N from one batch</p></div>
+      <div class="col grow"><div class="grow" data-mode="everywhere"></div><p class="modecap"><code>everywhere</code> every non-conflicting match</p></div>
+      <div class="col grow"><div class="grow" data-mode="settle(3)"></div><p class="modecap"><code>settle(N)</code> batch sweeps until nothing changes</p></div>
+    </div>
+    <p style="margin-top:30px">A batch matches once, then writes its non-overlapping candidates in shuffled order. <button class="playall">▶ play all</button></p>
+    <aside class="notes">everywhere grows exactly one ring: every candidate saw the grid as the statement started. settle(3) is three such sweeps (without a count it sweeps until nothing changes). scatter picks up to N from the same batch.</aside>
+  </section>
+
+  <!-- 9 -->
   <section class="slide" data-setup="grids">
     <h2>Across grids <span class="k">· read one layer, write another</span></h2>
     <div class="row">
@@ -139,60 +167,82 @@
     <aside class="notes">bsp writes zone ids into a number grid (outlined). wall_between reads zones and writes level. The door rule reads both layers at once: a wall with floor on two sides that lie in different zones.</aside>
   </section>
 
-  <!-- 8 -->
-  <section class="slide" data-setup="graph">
-    <h2>From grid to graph</h2>
+  <!-- 10 -->
+  <section class="slide" data-setup="view">
+    <h2>A graph is a view <span class="k">· read out of a grid, never stored</span></h2>
     <div class="row">
-      <div class="col" style="width:820px"><pre class="code xs"></pre></div>
-      <div class="col grow"><div class="w grow"></div>
-        <p class="small muted" style="margin-top:12px">Nodes: 4-connected regions of <code>F</code>. Edges: regions of <code>D</code> touching two nodes. Re-extracted whenever <code>level</code> changes. <code>grow connect</code> opens doors only between rooms not yet reachable: a spanning tree.</p>
+      <div class="col" style="width:780px; gap:30px"><pre class="code sm"></pre>
+        <div class="tokens">
+          <div><code>nodes=F</code><span>each 4-connected region of floor</span></div>
+          <div><code>edges=D</code><span>each region of door touching two nodes</span></div>
+        </div>
+        <p class="small muted">Re-extracted whenever <code>level</code> changes, so it can never be out of sync. Doors placed blindly make cycles and leave rooms cut off.</p>
       </div>
+      <div class="col grow"><div class="w grow"></div></div>
     </div>
-    <aside class="notes">The graph is declared like a grid, but it is a view. map[?a * ?b] binds the node under a cell, so a grid rule can ask graph questions: reachable(a, b). Under grow every step re-extracts, so the rule stops opening doors once everything is connected. 'g' toggles the overlay.</aside>
+    <aside class="notes">The graph layer is declared like a grid, of a grid. Play: scatter(18) door places doors with no graph query at all. Edges appear as soon as a door touches two rooms. Some rooms stay unreachable, some pairs get two routes. 'g' toggles the overlay.</aside>
   </section>
 
-  <!-- 9 -->
+  <!-- 11 -->
+  <section class="slide" data-setup="graph">
+    <h2>Grid rules ask graph questions</h2>
+    <div class="row">
+      <div class="col" style="width:820px; gap:30px"><pre class="code sm"></pre>
+        <p class="small muted"><code>map[?a * ?b]</code> binds the node under a cell. <code>grow</code> re-extracts after every door, so <code>!reachable(a, b)</code> opens doors only between rooms not yet connected: a spanning tree.</p>
+      </div>
+      <div class="col grow"><div class="w grow"></div></div>
+    </div>
+    <aside class="notes">Same layout as the previous slide, one guard added. Every step re-extracts, so the rule stops once everything is connected: no cycles, no isolated rooms. 'g' toggles the overlay.</aside>
+  </section>
+
+  <!-- 12 -->
   <section class="slide" data-setup="graphrules">
     <h2>Graph rules write back into grids</h2>
     <div class="row">
       <div class="col" style="width:900px"><pre class="code sm"></pre>
         <p class="small muted" style="margin-top:20px">A graph rule matches nodes and writes their whole region: <code>n.rooms = exit</code>.</p>
       </div>
-      <div class="col grow"><div class="w grow"></div>
-        <div class="legend" style="font-size:22px">
-          <span><i style="background:#3fe0a5"></i>start</span><span><i style="background:#ff5c8a"></i>exit</span>
-          <span><i style="background:#f25c54"></i>boss</span><span><i style="background:#f5c542"></i>reward</span>
-        </div>
-      </div>
+      <div class="col grow"><div class="w grow"></div></div>
     </div>
     <aside class="notes">Start at a dead end; exit at the dead end farthest from it; boss next to the exit; every other dead end a reward. Node attributes (degree, size) and graph functions (farthest, reachable, distance) in the when guard; the write paints the node's region in the rooms grid.</aside>
   </section>
 
-  <!-- 10 -->
+  <!-- 13 -->
   <section class="slide" data-setup="ops">
-    <h2>Operations I <span class="k">· partitions and fields</span></h2>
-    <div class="row" style="gap:24px; flex:0 0 420px">
-      <div class="grow" data-op='{"file":"op_bsp.lvs","views":{"zones":"fill"},"caption":"bsp","caption2":"rectangular leaves"}'></div>
-      <div class="grow" data-op='{"file":"op_voronoi.lvs","views":{"zones":"fill","marks":"shape"},"caption":"voronoi","caption2":"nearest site"}'></div>
-      <div class="grow" data-op='{"file":"op_noise.lvs","caption":"noise","caption2":"gradient noise"}'></div>
-      <div class="grow" data-op='{"file":"op_distance.lvs","views":{"elevation":"hidden","level":"hidden"},"caption":"distance","caption2":"route cost from rock"}'></div>
-      <div class="grow" data-op='{"file":"op_sdf.lvs","views":{"elevation":"hidden","level":"hidden","outside":"hidden","inside":"hidden","sdf":"diverge"},"caption":"signed distance","caption2":"two distances, one rule"}'></div>
+    <h2>Operations: partitions <span class="k">· number grids of regions</span></h2>
+    <div class="row" style="gap:60px">
+      <div class="col grow"><div class="grow" data-op='{"file":"op_bsp.lvs","views":{"zones":"fill"}}'></div>
+        <pre class="code sm oppre">bsp(into=zones, min=4, max=10)</pre><p class="modecap">rectangular leaves, sizes between min and max</p></div>
+      <div class="col grow"><div class="grow" data-op='{"file":"op_voronoi.lvs","views":{"zones":"fill","marks":"shape"}}'></div>
+        <pre class="code sm oppre">voronoi(sites=site, into=zones)</pre><p class="modecap">every cell takes the id of its nearest site</p></div>
     </div>
-    <div class="row" style="margin-top:34px">
+    <p class="small muted" style="margin-top:24px">Operations are a table of name, typed parameters and executor: adding one needs no grammar change. <button class="reseedall">reseed</button></p>
+    <aside class="notes">Each panel is its own small program on the same seed. The sites of voronoi are themselves placed by a rule: scatter(9) on a marks grid.</aside>
+  </section>
+
+  <!-- 14 -->
+  <section class="slide" data-setup="ops">
+    <h2>Operations: fields <span class="k">· numbers rules can read</span></h2>
+    <div class="row" style="gap:44px; flex:0 0 470px">
+      <div class="col grow"><div class="grow" data-op='{"file":"op_noise.lvs"}'></div><p class="modecap"><code>noise</code> gradient noise, octaves</p></div>
+      <div class="col grow"><div class="grow" data-op='{"file":"op_distance.lvs","views":{"elevation":"hidden","level":"hidden"}}'></div><p class="modecap"><code>distance</code> route cost from rock</p></div>
+      <div class="col grow"><div class="grow" data-op='{"file":"op_sdf.lvs","views":{"elevation":"hidden","level":"hidden","outside":"hidden","inside":"hidden","sdf":"diverge"}}'></div><p class="modecap">signed distance: two fields, one rule</p></div>
+    </div>
+    <div class="row" style="margin-top:34px; gap:50px">
       <pre class="code sm" style="flex:1; align-self:flex-start">distance(from=rock, into=outside)   <span class="tk-cm">// 0 on rock, grows into the open</span>
 distance(from=open, into=inside)    <span class="tk-cm">// 0 in the open, grows into rock</span>
 everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
-      <div class="col" style="width:560px; justify-content:center">
-        <p class="small">Operations write into number grids. Rules read them with plain same-position reads.</p>
-        <p class="small muted" style="margin-top:14px">All deterministic, with a pinned draw contract. <button class="reseedall" style="font-size:20px">reseed all</button></p>
+      <div class="col" style="width:520px; justify-content:center">
+        <p class="small">Operations write number grids; rules read them as plain values at the same position.</p>
+        <p class="small muted" style="margin-top:14px">All deterministic, with a pinned draw contract. <button class="reseedall">reseed</button></p>
       </div>
     </div>
-    <aside class="notes">Each panel is its own small program on the same seed. Operations are a table: name, typed parameters, executor; adding one needs no grammar change. The SDF is two calls to distance and one rule; a signed form of distance is on the list.</aside>
+    <aside class="notes">The SDF is two calls to distance and one rule; a signed form of distance is on the list.</aside>
   </section>
 
-  <!-- 11 -->
+  <!-- 15 -->
   <section class="slide" data-setup="routing">
-    <h2>Operations II <span class="k">· routing over cells and over graphs</span></h2>
+    <h2>Routing <span class="k">· over cells and over graphs</span></h2>
     <div class="row">
       <div class="col grow"><div class="wa grow"></div>
         <pre class="code xs" style="margin-top:16px">path(from=start, to=exit, into=land, write=road,
@@ -206,29 +256,79 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">Left: cell-to-cell, weighted by elevation, around water (a tutorial sample). Right: the same operation with over=map routes node to node and stamps whole rooms: the critical path. The route is a pure function of the distance field and one tie-break draw, so the search algorithm is unobservable.</aside>
   </section>
 
-  <!-- 12 -->
+  <!-- 16 -->
   <section class="slide" data-setup="full">
     <h2>A full generator</h2>
     <div class="row">
       <div class="col" style="width:760px"><pre class="code xs grow"></pre></div>
       <div class="col grow"><div class="w grow"></div></div>
     </div>
-    <aside class="notes">BSP rooms, merging small rooms through graph queries, removing dead ends at the border, then graph rules assign start, hub, exit, boss, reward and challenge rooms, and grid rules decorate them. About 250 lines. Reseed with 'r'.</aside>
+    <aside class="notes">BSP rooms, merging small rooms through graph queries, removing dead ends at the border, then graph rules assign start, hub, exit, boss, reward and challenge rooms, and grid rules decorate them. About 250 lines. The overlay is its map graph: it thins out as remove_edge_room and merge_rooms query node degree and size, then the nodes take the colour of the role the graph rules give them. 'g' toggles it, 'r' reseeds.</aside>
   </section>
 
-  <!-- 13 -->
-  <section class="slide">
-    <h2>Built to be used</h2>
-    <div class="cards" style="grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; flex:1; margin:10px 0 40px">
-      <div class="card"><h3>Deterministic</h3><p>One <code>mt19937_64</code> stream with pinned draw primitives: bit-identical output per version on every platform.</p></div>
-      <div class="card"><h3>Typed and compiled</h3><p>Tagsets, layers and parameters are checked before a run; errors come with positions, as you type.</p></div>
-      <div class="card"><h3>Embedding first</h3><p>A small C++20 library with five types and no dependencies. One coroutine core drives batch runs, stepping and this deck.</p></div>
-      <div class="card"><h3>Tooling</h3><p>CLI, a step-through debugger, a VS Code extension, and a web lab running the same WebAssembly build.</p></div>
+  <!-- 17 -->
+  <section class="slide" data-setup="typed">
+    <h2>Deterministic and typed</h2>
+    <div class="row" style="gap:70px">
+      <div class="col grow" style="gap:20px">
+        <h3>A seed names one level</h3>
+        <ul>
+          <li>One <code>mt19937_64</code> stream per run</li>
+          <li>Draw primitives pinned by the spec: no <code>std::shuffle</code>, no <code>std::uniform_int_distribution</code></li>
+          <li>Bit-identical output per version, on every platform</li>
+          <li>The golden tests run on the native build and on this WebAssembly build</li>
+        </ul>
+      </div>
+      <div class="col grow" style="gap:20px">
+        <h3>Checked before it runs</h3>
+        <pre class="code sm typed-src"></pre>
+        <pre class="code sm typed-err"></pre>
+        <p class="small muted">Tagsets, layers and parameters are checked at compile time; errors carry positions, and show as you type in the editor and the lab.</p>
+      </div>
     </div>
-    <aside class="notes">Determinism: the spec pins the draw primitives (no std::shuffle, no std::uniform_int_distribution), so a seed names one level everywhere.</aside>
+    <aside class="notes">The error on the right is live: this page compiled the snippet with the real compiler and printed what it said.</aside>
   </section>
 
-  <!-- 14 -->
+  <!-- 18 -->
+  <section class="slide">
+    <h2>Embedding first</h2>
+    <div class="row" style="gap:70px">
+      <div class="col" style="width:1000px; gap:26px">
+        <pre class="code" style="font-size:22px"><span class="tk-kw">auto</span> gen   = ls::generator::<span class="tk-fn">compile</span>(source, <span class="tk-num">"dungeon.lvs"</span>, resolve);
+<span class="tk-kw">auto</span> level = gen.<span class="tk-fn">generate</span>(gen.<span class="tk-fn">sequence</span>(<span class="tk-num">"main"</span>), seed);
+<span class="tk-kw">auto</span> geo   = level[<span class="tk-num">"level"</span>];
+<span class="tk-kw">int</span>  wall  = gen.<span class="tk-fn">tag</span>(<span class="tk-num">"geo.wall"</span>);
+<span class="tk-kw">if</span> (geo.<span class="tk-fn">at</span>(x, y) == wall) ...</pre>
+        <p class="small muted"><code>resolve</code> maps <code>use</code> paths, so the game decides where modules come from.</p>
+      </div>
+      <div class="col grow" style="gap:8px">
+        <ul>
+          <li>A C++20 library, no dependencies</li>
+          <li>Five types: <code>generator</code>, <code>level</code>, <code>grid</code>, <code>graph</code>, <code>run</code></li>
+          <li>Nothing throws: a failed compile is a falsy <code>generator</code> with <code>error()</code></li>
+          <li>One coroutine core: batch runs, stepping, the debugger and this deck pull the same one</li>
+        </ul>
+      </div>
+    </div>
+    <aside class="notes">A generator is a stateless factory, shareable across threads; a level owns its cells; a grid shares ownership, so a scripting host can keep it. There is never a second interpreter to drift from the first.</aside>
+  </section>
+
+  <!-- 19 -->
+  <section class="slide">
+    <h2>Tooling</h2>
+    <div class="row" style="gap:60px">
+      <div class="col" style="width:1080px"><img src="../img/debugger.png" alt="The LevelScript debugger stepping through the roguelike sample" class="shot"></div>
+      <div class="col grow" style="gap:30px">
+        <div><h3>Debugger</h3><p class="small">Breakpoints, step into one rule application, a profiler per statement.</p></div>
+        <div><h3>CLI</h3><p class="small"><code>levelscript --seed 42 roguelike.lvs</code> prints every layer.</p></div>
+        <div><h3>VS Code</h3><p class="small">Diagnostics as you type, pattern cells coloured by value, hover, completion, go-to-definition.</p></div>
+        <div><h3>Web lab</h3><p class="small">The same WebAssembly build as this deck, in the browser.</p></div>
+      </div>
+    </div>
+    <aside class="notes">The debugger is stepping through the roguelike sample, with its tileset. Everything uses the one library: the CLI and the debugger natively; the VS Code extension, the lab and this deck through the WebAssembly build.</aside>
+  </section>
+
+  <!-- 20 -->
   <section class="slide" data-setup="question">
     <div class="row" style="align-items:center; gap:70px">
       <div class="col grow" style="gap:60px; align-items:flex-end; text-align:right">
@@ -250,6 +350,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
 
 <script src="../wasm/ls_wasm.js"></script>
 <script src="../js/samples-data.js"></script>
+<script src="../js/ls-view.js"></script>
 <script src="talk.js"></script>
 </body>
 </html>

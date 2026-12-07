@@ -18,8 +18,8 @@ rule wall_side<rotation=all> {
 
 sequence main {
     resize(32, 20)
-    once place_head
-    grow(150) walk
-    everywhere { level[head] => level[floor] }
+    once place_head                             // @hold=20
+    grow(150) walk                              // @speed=2 @hold=20
+    everywhere { level[head] => level[floor] }  // @hold=20
     everywhere wall_side
 }

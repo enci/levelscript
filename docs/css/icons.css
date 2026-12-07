@@ -26,12 +26,14 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+.ph-arrow-counter-clockwise:before { content: "\e038"; }
 .ph-bug:before { content: "\e5f4"; }
 .ph-caret-double-right:before { content: "\e12a"; }
 .ph-circle-half:before { content: "\e18c"; }
 .ph-code:before { content: "\e1bc"; }
 .ph-dice-five:before { content: "\e1ee"; }
 .ph-download-simple:before { content: "\e20c"; }
+.ph-fast-forward:before { content: "\e6a6"; }
 .ph-file-code:before { content: "\e914"; }
 .ph-film-strip:before { content: "\e792"; }
 .ph-flask:before { content: "\e79e"; }

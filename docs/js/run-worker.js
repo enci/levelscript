@@ -20,7 +20,7 @@ function resolver(files, from) {
 }
 
 self.onmessage = async e => {
-  const { token, source, name, seed, params, files } = e.data;
+  const { token, source, name, seed, params, files, graphs } = e.data;
   try {
     const mod = await ready;
     const id = mod.run_begin(source, name, seed >>> 0, 'main', resolver(files, name), params);
@@ -28,8 +28,11 @@ self.onmessage = async e => {
     const t0 = performance.now();
     const state = mod.run_finish(id);
     const ms = performance.now() - t0;   // the run (and its state as JSON), for the status chip
+    // each graph layer as extracted from the final state, for the page's graph overlay and inspector
+    const g = {};
+    (graphs || []).forEach(n => { g[n] = mod.run_graph(id, n); });
     mod.run_end(id);
-    self.postMessage({ token, state, ms });
+    self.postMessage({ token, state, ms, graphs: g });
   } catch (err) {
     self.postMessage({ token, error: String(err && err.message || err) });
   }

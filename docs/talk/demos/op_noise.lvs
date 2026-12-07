@@ -1,4 +1,4 @@
-layers { elevation: grid of number }
+layers { elevation: grid of number }   // @view=ramp
 sequence main {
     resize(32, 24)
     noise(into=elevation, lo=0, hi=99, scale=12, octaves=3)

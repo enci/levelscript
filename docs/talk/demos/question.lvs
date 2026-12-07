@@ -4,7 +4,7 @@ tag geo   { W, R, F, G }       // wall, rim, floor, gem
 
 layers {
     mask:  grid of shape       // @view=hidden
-    level: grid of geo
+    level: grid of geo         // @view=fill
 }
 
 // the rim: glyph cells next to the outside, never carved
@@ -26,6 +26,6 @@ sequence main {
     everywhere { mask[!.] level[.] => level[W] }
     scatter(3) { mask[Q] level[W] => level[F] }
     once { mask[P] level[W] => level[F] }
-    grow(600) walk
+    grow(600) walk                          // @speed=3
     scatter(7) { level[F F F] => level[* G *] }
 }

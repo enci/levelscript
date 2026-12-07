@@ -4,5 +4,5 @@ rule spread<rotation=all> { level[floor .] => level[* floor] }
 sequence main {
     resize(20, 12)
     scatter(3) { level[.] => level[floor] }
-    {{MODE}} spread
+    {{MODE}} spread   // @speed=-2
 }

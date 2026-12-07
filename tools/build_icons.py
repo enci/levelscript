@@ -14,7 +14,7 @@ import shutil
 import sys
 
 ICONS = """
-bug caret-double-right circle-half code dice-five download-simple file-code
+arrow-counter-clockwise bug caret-double-right circle-half code dice-five download-simple fast-forward file-code
 film-strip flask floppy-disk folder-open github-logo graph grid-nine moon pause pencil-simple
 play plugs-connected plus rocket-launch skip-forward squares-four stack sun terminal-window trash
 """.split()

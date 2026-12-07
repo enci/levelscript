@@ -55,7 +55,7 @@
       }
       if (block === 'layers') {
         if ((m = code.match(/(\w+)\s*:\s*(grid|graph)\s+of\s+(\w+)/)))
-          meta.layers[m[1]] = { kind: m[2], of: m[3], view: d('view') };
+          meta.layers[m[1]] = { kind: m[2], of: m[3], view: d('view'), tileset: d('tileset') };
         if (/}/.test(code)) block = null;
         return;
       }
@@ -101,8 +101,9 @@
     const out = [];
     ranges.forEach(([a, b], k) => {
       if (k) out.push('<span class="ln gap"><span class="tk-cm">  ⋯</span></span>');
+      // tool directives (// @view=..., @speed, @hold) are for the tools, not the audience
       for (let i = a - 1; i < Math.min(b, lines.length); i++)
-        out.push('<span class="ln" data-line="' + i + '">' + (hlLine(lines[i]) || ' ') + '</span>');
+        out.push('<span class="ln" data-line="' + i + '">' + (hlLine(lines[i].replace(/\s*\/\/\s*@\w+=\S*(\s+@\w+=\S*)*\s*$/, '')) || ' ') + '</span>');
     });
     pre.innerHTML = out.join('');
   }
@@ -115,328 +116,169 @@
     };
   }
 
-  // ---------- colours ----------
-  const NAMED = {
-    wall: '#26413a', rock: '#3b4a45', floor: '#cfdca4', open: '#cfdca4', door: '#c98a3c', head: '#ffd166',
-    water: '#2f7fc2', grass: '#58b368', forest: '#2f7d47', hill: '#8a7a56', road: '#e0c27a',
-    start: '#3fe0a5', exit: '#ff5c8a', boss: '#f25c54', reward: '#f5c542', hub: '#4aa3df', challenge: '#c77dff',
-    spawn: '#3fe0a5', player: '#ffffff', enemy: '#f25c54', item: '#f5c542', decoration: '#b5835a',
-    vegetation: '#58b368', grave: '#e8e8e8', site: '#ff5c8a', crit: '#7b2cff',
-    W: '#26413a', F: '#cfdca4', D: '#c98a3c'
-  };
-  const PALETTE = ['#4e9fff', '#ff8c42', '#c77dff', '#ffd23f', '#ff5c8a', '#3fd0d0',
-                   '#a3e048', '#b5835a', '#f25c54', '#8c9eff', '#ff9ff3', '#e8e8e8'];
-  const paletteAt = i => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length];
-  function strHash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
-  const VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
-  function ramp(stops, t) {
-    const f = Math.max(0, Math.min(1, t)) * (stops.length - 1);
-    const i = Math.min(stops.length - 2, Math.floor(f)), k = f - i;
-    return 'rgb(' + stops[i].map((v, j) => Math.round(v + (stops[i + 1][j] - v) * k)).join(',') + ')';
-  }
-  // signed fields: blue inside (< 0), orange outside (> 0)
-  const DIVERGE_NEG = [[16, 42, 38], [33, 110, 170], [120, 200, 255]];
-  const DIVERGE_POS = [[16, 42, 38], [220, 120, 50], [255, 220, 120]];
+  // ---------- drawing: ../js/ls-view.js, shared with the site ----------
+  const LV = window.LsView;
   const EMPTY = '#15231f';
-
-  // ---------- pixels and the cell inspector, shared with idea3d.js ----------
-  // device pixels per CSS pixel of `el`: the stage's scale (fit()) times devicePixelRatio
-  function stageScale(el) { return el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1; }
-  function pixelScale(el) { return Math.min(4, (window.devicePixelRatio || 1) * stageScale(el)); }
-  // a cell's value as the lab's inspector writes it (docs/js/main.js valueText)
+  // for idea3d.js: device pixels, a cell's value as the inspector writes it, the tip beside the pointer
+  const pixelScale = LV.pixelScale;
   function cellText(layer, cell) {
     if (layer.isNumber) return cell === null ? '·' : String(cell);
     return cell.length ? cell.map(esc).join(' | ') : '·';
   }
-  // the tip next to the pointer, on the side with room; `over` is the element the pointer is on
-  function placeTip(tip, over, e) {
-    const host = tip.offsetParent || over, r = host.getBoundingClientRect(), s = stageScale(host);
-    const x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s, w = host.offsetWidth, h = host.offsetHeight;
-    tip.style.left = x < w / 2 ? x + 18 + 'px' : '';
-    tip.style.right = x < w / 2 ? '' : w - x + 18 + 'px';
-    tip.style.top = y < h / 2 ? y + 18 + 'px' : '';
-    tip.style.bottom = y < h / 2 ? '' : h - y + 18 + 'px';
-  }
+  const placeTip = (tip, over, e) => LV.placeTip(tip, e);
 
   // ---------- live widget ----------
-  // opts: file, entry, seed, views {layer: view}, graph (graph layer to overlay), graphColor (layer),
-  //       speed (applications per frame), hold (frames held after a statement), code (pre to follow),
-  //       autoplay, loop, skip (statements to run before showing), caption, compact,
-  //       bare (no background or grid lines: empty cells show the slide)
+  // A run on a slide, drawn by the shared view (chips, legend, inspector, status) and paced by
+  // @speed and @hold like the site. opts: file ('sample:<path>' or a demos/ file), entry, seed,
+  // views {layer: view} (over @view), colors {value: css}, graph (graph layer shown over the grid),
+  // graphColor (tag layer its nodes take their colour from), graphAlpha, code (pre to follow),
+  // codeRange, autoplay, loop, skip (statements to run before showing), transform (of the source),
+  // compact (no bar), full (chips and legend; default with the bar), bare, declared
+  const PLAY_BTN = '<button data-a="play" class="play" title="Animate the generation"><i class="ph ph-film-strip"></i> Play</button>';
   class Live {
     constructor(host, opts) {
-      this.host = host; this.o = Object.assign({ entry: 'main', seed: 1, speed: 1, hold: 8, views: {} }, opts);
-      this.seed = this.o.seed; this.id = -1; this.state = null; this.timer = null; this.ranges = {};
-      this.showGraph = !!this.o.graph;
-      host.classList.add('lw');
+      this.host = host;
+      this.o = Object.assign({ entry: 'main', seed: 1, views: {} }, opts);
+      if (this.o.full === undefined) this.o.full = !this.o.compact;
+      this.seed = this.o.seed; this.id = -1; this.state = null; this.player = null;
+      // the site's widget parts and classes (../css/ls-view.css); the status goes under the
+      // controls, so the running statement has a whole line
+      host.classList.add('lw', 'lvs-widget');
       if (this.o.compact) host.classList.add('compact');
-      host.innerHTML = '<canvas></canvas><div class="err hide"></div><div class="cell-tip hide"></div>' +
-        '<div class="bar"><button data-a="play">▶ play</button><button data-a="step">step</button>' +
-        '<button data-a="next">statement</button><button data-a="finish">finish</button>' +
-        '<button data-a="reseed">reseed</button><button data-a="reset">reset</button>' +
-        '<span class="status"></span></div>' +
+      if (this.o.bare) host.classList.add('bare');
+      host.innerHTML = '<div class="canvas-wrap"><canvas></canvas><div class="cell-tip" hidden></div></div>' +
+        '<pre class="error" hidden></pre>' +
+        '<div class="controls">' + PLAY_BTN +
+          '<button data-a="step" title="Apply one rule application"><i class="ph ph-skip-forward"></i> Step</button>' +
+          '<button data-a="next" title="Run to the end of the current statement"><i class="ph ph-caret-double-right"></i> Statement</button>' +
+          '<button data-a="finish" title="Run to the end"><i class="ph ph-fast-forward"></i> Finish</button>' +
+          '<button data-a="reset" title="The slide\'s own seed, from the start"><i class="ph ph-arrow-counter-clockwise"></i> Reset</button>' +
+          '<span class="spacer"></span>' +
+          '<span class="seed-group"><label>seed <input class="seed" type="number" min="0" step="1"></label>' +
+          '<button data-a="dice" class="dice" title="Random seed"><i class="ph ph-dice-five"></i></button></span>' +
+        '</div>' +
+        '<div class="status line"></div>' +
+        (this.o.full ? '<div class="layer-chips"></div><div class="legend"></div>' : '') +
         (this.o.caption ? '<div class="cap">' + this.o.caption + '</div>' : '') +
         (this.o.caption2 ? '<div class="cap2">' + this.o.caption2 + '</div>' : '');
-      this.canvas = host.querySelector('canvas');
-      this.err = host.querySelector('.err');
-      this.statusEl = host.querySelector('.status');
-      host.querySelector('.bar').addEventListener('click', e => {
-        const a = e.target.dataset.a; if (a) this.act(a);
+      const $ = s => host.querySelector(s);
+      this.canvas = $('canvas'); this.err = $('.error'); this.seedEl = $('.seed');
+      this.seedEl.value = this.seed;
+      this.seedEl.addEventListener('change', () => {
+        const v = parseInt(this.seedEl.value, 10);
+        if (!Number.isNaN(v) && v >= 0) { this.seed = v; this.restart(); }
       });
-      this.tip = host.querySelector('.cell-tip'); this.hoverAt = null; this.geom = null;
-      this.canvas.addEventListener('mousemove', e => {
-        this.hoverAt = this.cellAt(e);
-        this.showTip();
-        placeTip(this.tip, this.canvas, e);
+      $('.controls').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) this.act(b.dataset.a); });
+      const g = this.o.graph;
+      this.view = new LV.View({
+        canvas: this.canvas, tip: $('.cell-tip'), chips: $('.layer-chips'), legend: $('.legend'), status: $('.status'),
+        views: this.o.views, colors: this.o.colors || {}, bare: this.o.bare, declared: this.o.declared,
+        graphs: g ? { [g]: { show: true, color: this.o.graphColor, alpha: this.o.graphAlpha } } : {},
+        graphOf: n => this.id >= 0 ? JSON.parse(this.mod.run_graph(this.id, n)) : null
       });
-      this.canvas.addEventListener('mouseleave', () => { this.hoverAt = null; this.showTip(); });
       this.ready = this.init();
-    }
-    // the cell under the pointer, from where draw() put the cells
-    cellAt(e) {
-      const G = this.geom; if (!G) return null;
-      const r = this.canvas.getBoundingClientRect();
-      const px = (e.clientX - r.left) * this.canvas.width / r.width, py = (e.clientY - r.top) * this.canvas.height / r.height;
-      const x = Math.floor((px - G.ox) / G.cs), y = Math.floor((py - G.oy) / G.cs);
-      return x >= 0 && y >= 0 && x < G.w && y < G.h ? { x, y } : null;
-    }
-    // every layer's value at the hovered cell, as the lab shows it; plus the graph node there
-    showTip() {
-      const at = this.hoverAt, st = this.state;
-      if (!at || !st || !st.level || at.x >= st.level.width || at.y >= st.level.height) { this.tip.classList.add('hide'); return; }
-      const lvl = st.level, i = at.y * lvl.width + at.x;
-      let html = '<b>' + at.x + ', ' + at.y + '</b>' + lvl.layers.map(l =>
-        '<div' + (this.view(l) === 'hidden' ? ' class="off"' : '') + '><span>' + esc(l.name) + '</span>' + cellText(l, l.cells[i]) + '</div>').join('');
-      if (this.o.graph && typeof this.mod.run_graph === 'function') {
-        const gd = this.tipGraph || (this.tipGraph = JSON.parse(this.mod.run_graph(this.id, this.o.graph)));
-        const n = gd.cells ? gd.cells[i] : -1;
-        html += '<div><span>' + esc(this.o.graph) + '</span>' + (n < 0 ? '·' : 'node ' + n + ' <i>size ' + gd.size[n] + ', degree ' + gd.adj[n].length + '</i>') + '</div>';
-      }
-      this.tip.innerHTML = html;
-      this.tip.classList.remove('hide');
     }
     async init() {
       try {
         this.mod = await loadRuntime();
         this.src = this.o.source || await demo(this.o.file);
         if (this.o.transform) this.src = this.o.transform(this.src);
-        this.meta = parseMeta(this.src);
+        // a sample runs under its own path, so its `use`s resolve next to it
+        this.name = this.o.name || (this.o.file.startsWith('sample:') ? this.o.file.slice(7) : 'demos/' + this.o.file);
+        this.resolve = LV.resolver(this.name, window.LVS_FILES);
+        // views, tilesets, colours and pacing from the compiler; the code panel from the source
+        const insp = JSON.parse(this.mod.inspect_json(this.src, this.name, this.resolve));
+        const files = window.LVS_FILES || {}, sources = { [this.name]: this.src };
+        ((insp.symbols && insp.symbols.modules) || []).forEach(n => { if (files[n]) sources[n] = files[n]; });
+        this.view.setInspection(insp, sources);
+        this.seqLines = LV.statementLines(this.src);
         if (this.o.code) renderCode(this.o.code, this.src, this.o.codeRange);
         this.begin();
+        if (this.o.autoplay && this.visible()) this.play();
       } catch (e) { this.fail(String(e.message || e)); }
     }
-    fail(msg) { this.err.textContent = msg; this.err.classList.remove('hide'); }
+    fail(msg) { this.err.textContent = msg; this.err.hidden = false; }
     begin() {
+      this.pause();
       if (this.id >= 0) this.mod.run_end(this.id);
-      this.ranges = {};
-      this.id = this.mod.run_begin(this.src, this.o.name || 'talk.lvs', this.seed, this.o.entry, undefined, undefined);
+      this.id = this.mod.run_begin(this.src, this.name, this.seed, this.o.entry, this.resolve, undefined);
       if (this.id < 0) { this.fail(this.mod.run_last_error()); return; }
-      this.err.classList.add('hide');
+      this.err.hidden = true;
+      this.seedEl.value = this.seed;
+      this.view.resetRun();
       this.state = JSON.parse(this.mod.run_state(this.id));
       for (let k = 0; k < (this.o.skip || 0); k++) this.state = JSON.parse(this.mod.run_next_statement(this.id));
       this.draw();
-      if (this.o.autoplay) this.play();
     }
+    // a new seed starts over, and keeps playing if it was
+    restart() { const was = this.playing() || this.o.autoplay && this.visible(); this.begin(); if (was) this.play(); }
+    playing() { return !!(this.player && this.player.playing); }
     act(a) {
       if (!this.mod || this.id < 0) return;
-      if (a === 'play') return this.timer ? this.pause() : this.play();
+      if (a === 'play') return this.playing() ? this.pause() : this.play();
+      if (a === 'dice' || a === 'reseed') { this.seed = Math.floor(Math.random() * 1e6); return this.restart(); }
+      if (a === 'reset') { this.seed = this.o.seed; return this.begin(); }
       this.pause();
       if (a === 'step') this.state = JSON.parse(this.mod.run_step(this.id));
       else if (a === 'next') this.state = JSON.parse(this.mod.run_next_statement(this.id));
       else if (a === 'finish') this.state = JSON.parse(this.mod.run_finish(this.id));
-      else if (a === 'reseed') { this.seed = (this.seed * 1103515245 + 12345) % 100000 + 1; return this.begin(); }
-      else if (a === 'reset') { this.seed = this.o.seed; return this.begin(); }
       this.draw();
     }
     play() {
-      if (this.timer || !this.state) return;
-      if (this.state.done) { if (this.o.loop) { this.act('reseed'); } return; }
-      const btn = this.host.querySelector('[data-a=play]'); if (btn) btn.textContent = '❚❚ pause';
-      let held = 0;
-      const tick = () => {
-        this.timer = requestAnimationFrame(tick);
-        if (held > 0) { held--; return; }
-        let s = null;
-        for (let k = 0; k < this.o.speed; k++) {
-          s = this.mod.run_step(this.id);
-          const st = JSON.parse(s);
-          this.state = st;
-          if (st.done || st.atStatementBoundary) { held = this.o.hold; break; }
-        }
-        this.draw();
-        if (this.state.done) {
+      if (this.playing() || !this.state) return;
+      if (this.state.done) { if (this.o.loop) this.act('dice'); else this.begin(); }
+      const btn = this.host.querySelector('[data-a=play]'); if (btn) btn.innerHTML = '<i class="ph ph-pause"></i> Pause';
+      this.player = LV.player({
+        step: () => JSON.parse(this.mod.run_play_step(this.id)),
+        render: st => { this.state = st; this.draw(); },
+        pace: st => this.view.paceOf(st), hold: st => this.view.holdOf(st),
+        done: () => {
           this.pause();
-          if (this.o.loop) setTimeout(() => { if (this.visible()) { this.act('reseed'); } }, 2500);
+          if (this.o.loop) setTimeout(() => { if (this.visible() && this.state.done) this.act('dice'); }, 2500);
         }
-      };
-      this.timer = requestAnimationFrame(tick);
+      });
+      this.player.play(this.state);
     }
     pause() {
-      if (this.timer) cancelAnimationFrame(this.timer);
-      this.timer = null;
-      const btn = this.host.querySelector('[data-a=play]'); if (btn) btn.textContent = '▶ play';
+      if (this.player) this.player.stop();
+      this.player = null;
+      const btn = this.host.querySelector('[data-a=play]'); if (btn) btn.outerHTML = PLAY_BTN;
     }
     visible() { return this.host.closest('.slide').classList.contains('active'); }
-    view(layer) {
-      if (layer.name in this.o.views) return this.o.views[layer.name];
-      const L = this.meta.layers[layer.name] || {};
-      if (L.view) return L.view === 'tiles' ? 'fill' : L.view;
-      return layer.isNumber ? 'ramp' : 'fill';
-    }
-    color(layer, name) {
-      const ts = this.meta.tagsets[(this.meta.layers[layer.name] || {}).of] || {};
-      const v = ts[name] || {};
-      if (this.o.colors && this.o.colors[name]) return this.o.colors[name];
-      if (v.color) return v.color;
-      const n = v.name || name;
-      return NAMED[n] || paletteAt(strHash(n));
-    }
-    range(layer) {
-      const r = this.ranges[layer.name] || (this.ranges[layer.name] = { lo: Infinity, hi: -Infinity });
-      layer.cells.forEach(c => { if (c !== null) { r.lo = Math.min(r.lo, c); r.hi = Math.max(r.hi, c); } });
-      return r;
-    }
-    graphData() {
-      if (!this.o.graph || !this.showGraph) return null;
-      if (typeof this.mod.run_graph === 'function') return JSON.parse(this.mod.run_graph(this.id, this.o.graph));
-      if (window.__lsGraphPolyfill) return window.__lsGraphPolyfill(this, this.state);
-      if (!this.warned) { this.warned = true; this.fail('Graph overlay needs run_graph: rebuild the wasm (src/wasm_bind.cpp).'); }
-      return null;
-    }
+    toggleGraph() { this.view.toggleGraphs(); }
     draw() {
-      const st = this.state; if (!st || !st.level) return;
-      // the canvas is drawn in device pixels: CSS size x the stage's scale x devicePixelRatio
-      const c = this.canvas, k = pixelScale(c);
-      const W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k);
-      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-      const g = c.getContext('2d');
-      g.clearRect(0, 0, W, H);
-      const lvl = st.level, w = lvl.width, h = lvl.height;
-      this.tipGraph = null;
+      if (!this.state || !this.state.level) return;
+      this.view.render(this.state);
       this.followCode();
-      this.status();
-      if (!w || !h) { this.geom = null; this.showTip(); return; }
-      const cs = Math.max(2, Math.floor(Math.min(W / w, H / h)));
-      const ox = Math.floor((W - w * cs) / 2), oy = Math.floor((H - h * cs) / 2);
-      this.geom = { cs, ox, oy, w, h, k };
-      if (!this.o.bare) { g.fillStyle = EMPTY; g.fillRect(ox, oy, w * cs, h * cs); }
-      const RANK = { fill: 0, ramp: 0, diverge: 0, corner: 1, shape: 1, text: 1, border: 2 };
-      const order = lvl.layers.map((layer, li) => ({ layer, li, view: this.view(layer) }))
-        .filter(e => e.view !== 'hidden').sort((a, b) => RANK[a.view] - RANK[b.view] || a.li - b.li);
-      let corners = 0;
-      order.forEach(({ layer, view }) => {
-        const at = (x, y) => layer.cells[y * w + x];
-        const empty = cell => layer.isNumber ? cell === null : cell.length === 0;
-        if (view === 'border') {
-          const key = cell => layer.isNumber ? String(cell) : cell.join('|');
-          g.strokeStyle = 'rgba(245,250,240,0.85)'; g.lineWidth = Math.max(1, Math.round(cs / 7));
-          g.beginPath();
-          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-            const k = key(at(x, y));
-            if (x + 1 < w && key(at(x + 1, y)) !== k) { g.moveTo(ox + (x + 1) * cs, oy + y * cs); g.lineTo(ox + (x + 1) * cs, oy + (y + 1) * cs); }
-            if (y + 1 < h && key(at(x, y + 1)) !== k) { g.moveTo(ox + x * cs, oy + (y + 1) * cs); g.lineTo(ox + (x + 1) * cs, oy + (y + 1) * cs); }
-          }
-          g.stroke();
-          return;
-        }
-        const r = view === 'ramp' || view === 'diverge' ? this.range(layer) : null;
-        const slot = view === 'corner' ? corners++ % 4 : 0;
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const cell = at(x, y); if (empty(cell)) continue;
-          const x0 = ox + x * cs, y0 = oy + y * cs;
-          if (view === 'ramp') { g.fillStyle = ramp(VIRIDIS, r.hi > r.lo ? (cell - r.lo) / (r.hi - r.lo) : 0.5); g.fillRect(x0, y0, cs, cs); continue; }
-          if (view === 'diverge') {
-            const m = Math.max(1, Math.max(-r.lo, r.hi));
-            g.fillStyle = cell < 0 ? ramp(DIVERGE_NEG, -cell / m) : ramp(DIVERGE_POS, cell / m);
-            g.fillRect(x0, y0, cs, cs);
-            if (cs >= 18 && this.o.numbers) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.font = '600 ' + Math.floor(cs * 0.45) + 'px ui-monospace,monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(cell, x0 + cs / 2, y0 + cs / 2 + 1); }
-            continue;
-          }
-          if (view === 'text') {
-            g.fillStyle = layer.isNumber ? '#e3ece8' : this.color(layer, cell[0]);
-            g.font = '700 ' + Math.floor(cs * 0.55) + 'px ui-monospace,monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillText(layer.isNumber ? cell : cell[0], x0 + cs / 2, y0 + cs / 2 + 1);
-            continue;
-          }
-          g.fillStyle = layer.isNumber ? paletteAt(cell) : this.color(layer, cell[0]);
-          if (view === 'faint') { g.globalAlpha = 0.28; g.fillRect(x0, y0, cs, cs); g.globalAlpha = 1; }
-          else if (view === 'shape') { g.beginPath(); g.arc(x0 + cs / 2, y0 + cs / 2, cs * 0.34, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = k; g.stroke(); }
-          else if (view === 'corner') {
-            const cx = slot === 1 || slot === 2 ? x0 + cs : x0, cy = slot >= 2 ? y0 + cs : y0, leg = cs * 0.6;
-            g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + (cx === x0 ? leg : -leg), cy); g.lineTo(cx, cy + (cy === y0 ? leg : -leg)); g.closePath(); g.fill();
-          } else if (view === 'inset') { const p = Math.max(1, cs * 0.22); g.fillRect(x0 + p, y0 + p, cs - 2 * p, cs - 2 * p); }
-          else g.fillRect(x0, y0, cs, cs);
-        }
-      });
-      if (cs >= 10 && !this.o.bare) {
-        g.strokeStyle = 'rgba(0,0,0,0.14)'; g.lineWidth = 1; g.beginPath();
-        for (let x = 0; x <= w; x++) { g.moveTo(ox + x * cs + 0.5, oy); g.lineTo(ox + x * cs + 0.5, oy + h * cs); }
-        for (let y = 0; y <= h; y++) { g.moveTo(ox, oy + y * cs + 0.5); g.lineTo(ox + w * cs, oy + y * cs + 0.5); }
-        g.stroke();
-      }
-      this.drawGraph(g, cs, ox, oy, w, h);
-      if (!st.done) (st.highlights || []).forEach(hl => {
-        const layer = lvl.layers[hl.layer];
-        if (!layer || this.view(layer) === 'hidden') return;
-        const x0 = ox + hl.x * cs + k, y0 = oy + hl.y * cs + k, lw = Math.max(2 * k, Math.min(4 * k, cs / 8));
-        g.lineWidth = lw + 2 * k; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeRect(x0, y0, cs - 2 * k, cs - 2 * k);
-        g.lineWidth = lw; g.strokeStyle = hl.what === 'write' ? '#ff3df2' : '#ffffff'; g.strokeRect(x0, y0, cs - 2 * k, cs - 2 * k);
-      });
-      this.showTip();
-      if (this.o.onDraw) this.o.onDraw(this);
     }
-    drawGraph(g, cs, ox, oy, w) {
-      const k = this.geom.k;
-      const gd = this.graphData(); if (!gd || !gd.nodes) return;
-      const sx = new Array(gd.nodes).fill(0), sy = new Array(gd.nodes).fill(0), n = new Array(gd.nodes).fill(0), firstCell = [];
-      gd.cells.forEach((id, i) => { if (id < 0) return; sx[id] += i % w; sy[id] += Math.floor(i / w); n[id]++; if (firstCell[id] === undefined) firstCell[id] = i; });
-      const px = id => ox + (sx[id] / n[id] + 0.5) * cs, py = id => oy + (sy[id] / n[id] + 0.5) * cs;
-      const colLayer = this.o.graphColor && this.state.level.layers.find(l => l.name === this.o.graphColor);
-      g.lineCap = 'round';
-      [[8, 'rgba(0,0,0,0.6)'], [4, '#f5dd7e']].forEach(([lw, col]) => {
-        g.lineWidth = lw * k; g.strokeStyle = col; g.beginPath();
-        gd.adj.forEach((nb, a) => nb.forEach(b => { if (b > a) { g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); } }));
-        g.stroke();
-      });
-      const R = Math.max(9 * k, Math.min(22 * k, cs * 0.75));
-      for (let id = 0; id < gd.nodes; id++) {
-        let fill = '#e3ece8';
-        if (colLayer) {
-          // the node's value in the colour layer: the first non-empty cell of its region
-          for (let i = 0; i < gd.cells.length; i++) if (gd.cells[i] === id && colLayer.cells[i].length) { fill = this.color(colLayer, colLayer.cells[i][0]); break; }
-        }
-        g.beginPath(); g.arc(px(id), py(id), R, 0, 7); g.fillStyle = fill; g.fill();
-        g.lineWidth = 3 * k; g.strokeStyle = '#0b1512'; g.stroke();
-      }
-    }
+    // the running statements, highlighted in the slide's code panel
     followCode() {
-      const pre = this.o.code; if (!pre || !this.meta) return;
+      const pre = this.o.code; if (!pre || !this.seqLines) return;
       pre.querySelectorAll('.ln.cur').forEach(e => e.classList.remove('cur'));
       const st = this.state; if (!st || st.done) return;
       (st.stack || []).forEach(f => {
-        const ln = (this.meta.seqs[f.sequence] || [])[f.index];
+        const ln = (this.seqLines[f.sequence] || [])[f.index];
         const el = ln !== undefined && pre.querySelector('.ln[data-line="' + ln + '"]');
         if (el) el.classList.add('cur');
       });
-    }
-    status() {
-      const st = this.state;
-      const t = st.done ? 'done' : (st.stack && st.stack.length ? (this.meta.lines[this.meta.seqs[st.stack[st.stack.length - 1].sequence]?.[st.stack[st.stack.length - 1].index]] || '').trim() : 'ready');
-      this.statusEl.textContent = 'seed ' + this.seed + ' · ' + t.replace(/\s*\/\/.*$/, '');
     }
   }
 
   // ---------- pattern pictures (slide 5) ----------
   // cells: array of rows of tokens; colours by name
-  function patternEl(rows, colors) {
+  // size: cell px; labels: write each cell's token in it
+  function patternEl(rows, colors, size, labels) {
     const d = document.createElement('div');
     d.className = 'pat';
-    d.style.gridTemplateColumns = 'repeat(' + rows[0].length + ', 38px)';
+    size = size || 38;
+    d.style.gridTemplateColumns = 'repeat(' + rows[0].length + ', ' + size + 'px)';
     rows.flat().forEach(t => {
       const c = document.createElement('div');
+      c.style.width = c.style.height = size + 'px';
+      if (labels) { c.textContent = t; c.style.fontSize = Math.round(size * 0.24) + 'px'; if (t === '*') c.style.color = 'rgba(255,255,255,0.55)'; }
       if (t === '*') { c.style.background = 'transparent'; c.style.border = '2px dashed rgba(255,255,255,0.25)'; }
       else if (t === '.') c.style.background = EMPTY;
-      else c.style.background = colors[t] || NAMED[t] || '#888';
+      else c.style.background = colors[t] || LV.named(t) || '#888';
       d.appendChild(c);
     });
     return d;
@@ -447,7 +289,10 @@
   const widgets = {};   // slide index -> [Live]
   const SETUP = {
     title(el) {
-      return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike.lvs', seed: 42, speed: 6, hold: 6, autoplay: true, loop: true, compact: true })];
+      // the decorated roguelike: the plain one, then painted into a tiles grid from the Micro sheet
+      return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike_decorated.lvs', entry: 'main_decorated', seed: 42,
+        autoplay: true, loop: true, declared: true,   // every layer on, in declaration order: the tiles (declared last) on top
+        graph: 'map', graphColor: 'rooms', graphAlpha: 0.75 })];   // the room graph over the tiles, see-through
     },
     problem(el) {
       const opts = { file: 'rooms.lvs', seed: 3, compact: true, views: { zones: 'hidden', route: 'hidden', rooms: 'hidden' } };
@@ -457,7 +302,7 @@
       return [a, b];
     },
     anatomy(el) {
-      const w = new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, speed: 1, hold: 20, skip: 1, code: el.querySelector('pre') });
+      const w = new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 1, code: el.querySelector('pre') });
       w.ready.then(() => {
         const parts = [['part-tags', 0, 0], ['part-layers', 2, 4], ['part-rules', 6, 16], ['part-seq', 18, 99]];
         el.querySelectorAll('pre .ln').forEach(ln => {
@@ -467,38 +312,62 @@
       });
       return [w];
     },
-    apply(el) {
-      const box = el.querySelector('.variants');
+    // slide 5: the walk rule drawn as cells, and the four variants rotation=all compiles it to
+    picture(el) {
       const lhs = [['head', '*', '*']], rhs = [['floor', 'head', '*']];
+      const arrow = () => Object.assign(document.createElement('span'), { className: 'arrow', textContent: '⇒' });
+      el.querySelector('.bigpair').append(patternEl(lhs, {}, 96, true), arrow(), patternEl(rhs, {}, 96, true));
+      const box = el.querySelector('.variants');
       let a = lhs, b = rhs;
       for (let k = 0; k < 4; k++) {
         const p = document.createElement('div'); p.className = 'pair';
-        p.append(patternEl(a, {}), Object.assign(document.createElement('span'), { className: 'arrow', textContent: '⇒' }), patternEl(b, {}));
+        p.append(patternEl(a, {}, 40), arrow(), patternEl(b, {}, 40));
         box.appendChild(p);
         a = rot(a); b = rot(b);
       }
-      return [new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, hold: 0, skip: 2, transform: t => t.replace('resize(32, 20)', 'resize(16, 10)'), code: el.querySelector('pre'), codeRange: [11, 13] })];
+      return [];
+    },
+    apply(el) {
+      return [new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 2, transform: t => t.replace('resize(32, 20)', 'resize(16, 10)'), code: el.querySelector('pre'), codeRange: [11, 13] })];
     },
     modes(el) {
       const ws = [];
       el.querySelectorAll('[data-mode]').forEach(h => {
         const m = h.dataset.mode;
-        ws.push(new Live(h, { file: 'modes.lvs', seed: 7, skip: 2, hold: 30, speed: 1, compact: true, caption: m + ' spread',
+        ws.push(new Live(h, { file: 'modes.lvs', seed: 7, skip: 2, compact: true,
           transform: s => s.replace('{{MODE}}', m) }));
       });
       el.querySelector('.playall').addEventListener('click', () => ws.forEach(w => w.act('reset') || w.play()));
       return ws;
     },
     grids(el) {
-      return [new Live(el.querySelector('.w'), { file: 'grids.lvs', seed: 3, hold: 25, speed: 1, skip: 2, code: el.querySelector('pre'),
+      return [new Live(el.querySelector('.w'), { file: 'grids.lvs', seed: 3, skip: 2, code: el.querySelector('pre'),
         views: { zones: 'border' } })];
     },
+    // slide 10: doors placed with no graph query; the graph follows
+    view(el) {
+      return [new Live(el.querySelector('.w'), { file: 'view.lvs', seed: 3, skip: 4, graph: 'map',
+        code: el.querySelector('pre'), codeRange: [[3, 7], [13, 14], [16, 22]], views: { zones: 'hidden' } })];
+    },
     graph(el) {
-      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, hold: 20, speed: 1, skip: 4, graph: 'map',
-        code: el.querySelector('pre'), codeRange: [[5, 11], [17, 24], [46, 54]], views: { zones: 'hidden', rooms: 'hidden', route: 'hidden' } })];
+      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, skip: 4, graph: 'map',
+        code: el.querySelector('pre'), codeRange: [[17, 24], [46, 54]], views: { zones: 'hidden', rooms: 'hidden', route: 'hidden' } })];
+    },
+    // slide 17: a typo, compiled for real; the error is the compiler's own text
+    typed(el) {
+      const src = 'tag geo { wall, floor }\n\nlayers {\n    level: grid of geo\n}\n\nrule fill { level[.] => level[flor] }\n';
+      renderCode(el.querySelector('.typed-src'), src);
+      const out = el.querySelector('.typed-err');
+      loadRuntime().then(mod => {
+        const id = mod.run_begin(src + '\nsequence main { resize(8, 4)  everywhere fill }\n', 'dungeon.lvs', 1, 'main', undefined, undefined);
+        if (id >= 0) { mod.run_end(id); out.textContent = '(no error?)'; return; }
+        out.innerHTML = mod.run_last_error().trim().split('\n').map(l =>
+          esc(l).replace(/^([^:]+:\d+:\d+:)( error:)/, '<span class="tk-cm">$1</span><span class="tk-op">$2</span>')).join('\n');
+      }).catch(e => { out.textContent = String(e.message || e); });
+      return [];
     },
     graphrules(el) {
-      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'main', seed: 3, hold: 40, speed: 1, skip: 7, graph: 'map', graphColor: 'rooms',
+      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'main', seed: 3, skip: 7, graph: 'map', graphColor: 'rooms',
         code: el.querySelector('pre'), codeRange: [[26, 40], [56, 61]], views: { zones: 'hidden', route: 'hidden', rooms: 'inset' } })];
     },
     ops(el) {
@@ -515,9 +384,9 @@
       return ws;
     },
     routing(el) {
-      const a = new Live(el.querySelector('.wa'), { file: 'sample:tutorial/(new) paths.lvs', seed: 42, hold: 30, speed: 4, skip: 2,
+      const a = new Live(el.querySelector('.wa'), { file: 'sample:tutorial/(new) paths.lvs', seed: 42, skip: 2,
         views: {} });
-      const b = new Live(el.querySelector('.wb'), { file: 'rooms.lvs', seed: 3, hold: 30, skip: 11, graph: 'map', graphColor: 'rooms',
+      const b = new Live(el.querySelector('.wb'), { file: 'rooms.lvs', seed: 3, skip: 11, graph: 'map', graphColor: 'rooms',
         views: { zones: 'hidden', rooms: 'inset', route: 'shape' } });
       return [a, b];
     },
@@ -540,11 +409,13 @@
       return [proxy];
     },
     question(el) {
-      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, speed: 3, hold: 10, autoplay: true, loop: true, compact: true, bare: true,
+      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, autoplay: true, loop: true, compact: true, bare: true,
         views: { mask: 'hidden' }, colors: { W: '#1f4a3e', R: '#f5dd7e', F: '#3fc46e', G: '#ffffff' } })];
     },
     full(el) {
-      return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike.lvs', seed: 42, speed: 5, hold: 10, skip: 2, code: el.querySelector('pre'), codeRange: seqRange('main') })];
+      // with its room graph on top, nodes coloured by the role the graph rules give them ('g' toggles)
+      return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike.lvs', seed: 42, skip: 2, code: el.querySelector('pre'), codeRange: seqRange('main'),
+        graph: 'map', graphColor: 'rooms' })];
     }
   };
 
@@ -579,6 +450,7 @@
   });
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // a chip's view menu keeps its keys
     const w = (widgets[cur] || [])[0];
     switch (e.key) {
       case 'ArrowRight': case 'PageDown': show(cur + 1); break;
@@ -589,8 +461,8 @@
       case '.': w && w.act('step'); break;
       case 'n': w && w.act('next'); break;
       case 'f': (widgets[cur] || []).forEach(x => x.act('finish')); break;
-      case 'r': w && w.act('reseed'); break;
-      case 'g': (widgets[cur] || []).forEach(x => { x.showGraph = !x.showGraph; x.draw(); }); break;
+      case 'r': w && w.act('dice'); break;
+      case 'g': (widgets[cur] || []).forEach(x => x.toggleGraph && x.toggleGraph()); break;
       case 'v': if (slides[cur].dataset.setup === 'idea') w.act('view'); break;
       case 'h': notes.classList.toggle('show'); break;
       default: return;

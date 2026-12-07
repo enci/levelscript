@@ -3,10 +3,10 @@ tag room { start, exit, boss, reward }
 tag mark { crit }
 
 layers {
-    zones: grid of number
-    level: grid of geo
+    zones: grid of number   // @view=border
+    level: grid of geo      // @view=fill
     rooms: grid of room
-    route: grid of mark
+    route: grid of mark     // @view=shape
     map:   graph of level(nodes=F, edges=D)
 }
 
@@ -46,18 +46,18 @@ rule add_reward {
 sequence layout {
     resize(32, 20)
     bsp(into=zones, min=4, max=10)
-    everywhere wall_between
+    everywhere wall_between                 // @speed=6
     everywhere { level[.] => level[F] }
     pad(1)
     everywhere { level[.] => level[W] }
-    grow connect
+    grow connect                            // @speed=-6 @hold=20
 }
 
 sequence roles {
-    once add_start
-    once add_exit
-    once add_boss
-    everywhere add_reward
+    once add_start          // @hold=20
+    once add_exit           // @hold=20
+    once add_boss           // @hold=20
+    everywhere add_reward   // @hold=20
 }
 
 sequence main {

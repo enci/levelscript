@@ -95,52 +95,12 @@
   }
 
   // `use "path"` inside a sample resolves against the bundled sample files (samples/<group>/...).
-  function resolver(from) {
-    const files = window.LVS_FILES || {};
-    return (path, importer) => {
-      const parts = (importer || from).split('/').slice(0, -1).concat(path.split('/'));
-      const out = [];
-      parts.forEach(p => { if (p === '..') out.pop(); else if (p && p !== '.') out.push(p); });
-      const name = out.join('/');
-      if (name in files) return { name, source: files[name] };
-      // a sample opened in the lab (lab.lvs) still finds the files next to it
-      const near = Object.keys(files).filter(k => k.endsWith('/' + name));
-      return near.length === 1 ? { name: near[0], source: files[near[0]] } : null;
-    };
-  }
+  const resolver = from => window.LsView.resolver(from, window.LVS_FILES);
 
-  // ---------- drawing ----------
-  const NAMED = {
-    wall: '#26413a', rock: '#3b4a45', floor: '#cfdca4', sentinel: '#f5dd7e', seed: '#ffb86b',
-    ocean: '#1d4f7c', coast: '#e8d9a0', land: '#58b368', highland: '#8a7a56', peak: '#f2f4f5',
-    water: '#2f7fc2', grass: '#58b368', lava: '#f0622d', open: '#cfdca4',
-    player: '#ffffff', chest: '#f5b83d', heart: '#ef476f', potion: '#7b5cff', sword: '#c9d1d6',
-    shield: '#4aa3df', skeleton_knife: '#e8e4d0', skeleton_axe: '#d8cfa8', skull: '#e0e0e0',
-    necromancer: '#b44bd1', door: '#c98a3c', exit: '#3fe0a5', road: '#b8a37a', start: '#3fe0a5',
-    dead_end: '#ef476f', guard: '#f5b83d', hub: '#4aa3df', room: '#7fb8a6', hall: '#cfdca4',
-    head: '#ffd166', trail: '#3fc46e', gold: '#f5c542', plain: '#9db88c',
-    goblin: '#6ab04c', troll: '#8e6e53', dragon: '#e55039'
-  };
-
-  // Light theme: the dark terrain (walls, rock, empty cells) is lifted so the map does not sit
-  // as a dark slab on a light page. Everything else keeps its colour.
-  const NAMED_LIGHT = { wall: '#8aa298', rock: '#97a39e' };
-  const EMPTY = { dark: '#15231f', light: '#dfe7e2' };
+  // ---------- drawing: js/ls-view.js, shared with the talk deck ----------
+  const LV = window.LsView;
   const lightTheme = () => document.documentElement.dataset.theme === 'light';
-  const named = n => (lightTheme() && NAMED_LIGHT[n]) || NAMED[n];
-
-  function strHash(s) {
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return h;
-  }
-  // The colours of tag values without one in NAMED, and of numbers. Picked to stay apart from
-  // each other and from the greens of the named terrain; only one is green.
-  const PALETTE = ['#4e9fff', '#ff8c42', '#c77dff', '#ffd23f', '#ff5c8a', '#3fd0d0',
-                   '#a3e048', '#b5835a', '#f25c54', '#8c9eff', '#ff9ff3', '#e8e8e8'];
-  const paletteAt = i => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length];
-  // A value whose tagset is unknown (e.g. the legend before the first inspection)
-  function hashColor(s) { return paletteAt(strHash(s)); }
+  const toHsl = LV.toHsl;
 
   // Tag-value colours are shared by the map and the editor, and the map leads: the editor tints
   // each value with its map colour (editorTint below).
@@ -148,18 +108,6 @@
   // pulled into a band per theme, so near-black walls still show on the dark editor, white
   // pieces still show on the light one, and the text on top stays readable.
   const TINT_BAND = { dark: [26, 36], light: [76, 86] };
-  function toHsl(color) {
-    let m = /^hsl\((\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%\)$/.exec(color);
-    if (m) return [+m[1], +m[2], +m[3]];
-    m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(color) || /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
-    if (!m) return null;
-    const [r, g, b] = (color[0] === '#' ? m.slice(1).map(x => parseInt(x, 16)) : m.slice(1).map(Number)).map(x => x / 255);
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
-    if (!d) return [0, 0, l * 100];
-    const sat = d / (1 - Math.abs(2 * l - 1));
-    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return [(h * 60 + 360) % 360, sat * 100, l * 100];
-  }
   function editorTint(color) {
     const hsl = toHsl(color);
     if (!hsl) return color;
@@ -167,182 +115,6 @@
     const l = lo + (hi - lo) * (hsl[2] / 100);          // keep the order of light and dark values
     const sat = Math.min(hsl[1], lightTheme() ? 75 : 45); // vivid colours are toned down behind text
     return 'hsl(' + hsl[0].toFixed(0) + ' ' + sat.toFixed(0) + '% ' + l.toFixed(1) + '%)';
-  }
-  // A colour per number, as a tag value has one: consecutive ids never share a colour.
-  function numberColor(n) { return paletteAt(n); }
-  // @view=ramp: viridis, from the lowest value to the highest
-  const RAMP = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
-  function rampColor(t) {
-    const f = Math.max(0, Math.min(1, t)) * (RAMP.length - 1);
-    const i = Math.min(RAMP.length - 2, Math.floor(f)), k = f - i;
-    return 'rgb(' + RAMP[i].map((v, j) => Math.round(v + (RAMP[i + 1][j] - v) * k)).join(',') + ')';
-  }
-
-  function isEmpty(layer, cell) {
-    return layer.isNumber ? cell === null : cell.length === 0;
-  }
-
-  // The views of spec B.8 a layer can be switched to here. `tiles` is drawn as fill: the site
-  // has no tilesets yet.
-  const VIEWS = ['fill', 'shape', 'corner', 'text', 'border', 'ramp', 'hidden'];
-  const TEXT_MIN_CELL = 12;   // px: below this a text view is left out (spec B.8)
-  const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'ring', 'cross'];
-
-  // A marker of radius r at (cx, cy), filled with the current fillStyle.
-  function drawShape(g, shape, cx, cy, r) {
-    g.beginPath();
-    if (shape === 'square') g.rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7);
-    else if (shape === 'diamond') { g.moveTo(cx, cy - r); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r, cy); }
-    else if (shape === 'triangle') { g.moveTo(cx, cy - r); g.lineTo(cx + r, cy + r * 0.8); g.lineTo(cx - r, cy + r * 0.8); }
-    else if (shape === 'cross') {
-      const t = r * 0.38;
-      [[-t, -r], [t, -r], [t, -t], [r, -t], [r, t], [t, t], [t, r], [-t, r], [-t, t], [-r, t], [-r, -t], [-t, -t]]
-        .forEach(([dx, dy], i) => (i ? g.lineTo : g.moveTo).call(g, cx + dx, cy + dy));
-    } else g.arc(cx, cy, shape === 'ring' ? r * 0.75 : r, 0, Math.PI * 2);
-    g.closePath();
-    if (shape === 'ring') {
-      const fill = g.fillStyle;
-      g.lineWidth = Math.max(1.5, r * 0.45);
-      g.strokeStyle = 'rgba(0,0,0,0.55)';
-      g.stroke();
-      g.lineWidth = Math.max(1, r * 0.3);
-      g.strokeStyle = fill;
-      g.stroke();
-      return;
-    }
-    g.fill();
-    g.lineWidth = 1;
-    g.strokeStyle = 'rgba(0,0,0,0.55)';
-    g.stroke();
-  }
-
-  // state: parsed run_* JSON. look: { view(layer, i), range(layer), shape(layer, cell) }.
-  // Returns where the cells were drawn.
-  function drawState(canvas, state, look) {
-    const lvl = state.level;
-    const w = lvl.width, h = lvl.height;
-    const g = canvas.getContext('2d');
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    if (!w || !h) return null;
-    const cs = Math.max(2, Math.floor(Math.min(canvas.width / w, canvas.height / h)));
-    const ox = Math.floor((canvas.width - w * cs) / 2);
-    const oy = Math.floor((canvas.height - h * cs) / 2);
-    g.fillStyle = lightTheme() ? EMPTY.light : EMPTY.dark;
-    g.fillRect(ox, oy, w * cs, h * cs);
-    // squares first, then the marks, then the border lines (spec B.8); each in declaration order
-    const RANK = { fill: 0, ramp: 0, corner: 1, shape: 1, text: 1, border: 2 };
-    const order = lvl.layers.map((layer, li) => ({ layer, view: look.view(layer, li), li }))
-      .filter(e => e.view !== 'hidden')
-      .sort((a, b) => RANK[a.view] - RANK[b.view] || a.li - b.li);
-    let corners = 0;
-    order.forEach(({ layer, view }) => {
-      if (view === 'border') {
-        const key = c => layer.isNumber ? String(c) : c.join('|');
-        g.strokeStyle = lightTheme() ? 'rgba(10,30,22,0.85)' : 'rgba(245,250,240,0.9)';
-        g.lineWidth = Math.max(1, Math.round(cs / 6));
-        g.beginPath();
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            const k = key(layer.cells[y * w + x]);
-            if (x + 1 < w && key(layer.cells[y * w + x + 1]) !== k) {
-              g.moveTo(ox + (x + 1) * cs, oy + y * cs); g.lineTo(ox + (x + 1) * cs, oy + (y + 1) * cs);
-            }
-            if (y + 1 < h && key(layer.cells[(y + 1) * w + x]) !== k) {
-              g.moveTo(ox + x * cs, oy + (y + 1) * cs); g.lineTo(ox + (x + 1) * cs, oy + (y + 1) * cs);
-            }
-          }
-        }
-        g.stroke();
-        return;
-      }
-      if (view === 'text') {
-        if (cs < TEXT_MIN_CELL) return;
-        // as large as fits: up to 3/4 of the cell, smaller for longer text down to MIN_PX, and
-        // cut to what fits at MIN_PX. A monospace character is about 0.6 of the font size wide.
-        const MIN_PX = 9, room = cs * 0.92;
-        const maxChars = Math.max(1, Math.floor(room / (MIN_PX * 0.6)));
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.lineJoin = 'round';
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            const cell = layer.cells[y * w + x];
-            if (isEmpty(layer, cell)) continue;
-            const t = (layer.isNumber ? String(cell) : cell[0]).slice(0, maxChars);
-            const px = Math.max(MIN_PX, Math.floor(Math.min(cs * 0.75, room / (t.length * 0.6))));
-            const cx = ox + x * cs + cs / 2, cy = oy + y * cs + cs / 2 + 0.5;
-            // the value's colour, outlined in black, or in white for the dark colours
-            const color = look.color(layer, cell), hsl = toHsl(color);
-            g.font = '700 ' + px + 'px ui-monospace, monospace';
-            g.lineWidth = Math.max(2, px / 5);
-            g.strokeStyle = hsl && hsl[2] < 40 ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.8)';
-            g.strokeText(t, cx, cy);
-            g.fillStyle = color;
-            g.fillText(t, cx, cy);
-          }
-        }
-        return;
-      }
-      const range = view === 'ramp' ? look.range(layer) : null;
-      const slot = view === 'corner' ? corners++ % 4 : 0;   // TL, TR, BR, BL
-      const r = Math.max(1.5, cs * 0.36), leg = cs * 0.5;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const cell = layer.cells[y * w + x];
-          if (isEmpty(layer, cell)) continue;
-          const x0 = ox + x * cs, y0 = oy + y * cs;
-          if (view === 'ramp') {
-            g.fillStyle = rampColor(range.hi > range.lo ? (cell - range.lo) / (range.hi - range.lo) : 0.5);
-            g.fillRect(x0, y0, cs, cs);
-            continue;
-          }
-          g.fillStyle = look.color(layer, cell);
-          if (view === 'shape') drawShape(g, look.shape(layer, cell), x0 + cs / 2, y0 + cs / 2, r);
-          else if (view === 'corner') {
-            const cx = slot === 1 || slot === 2 ? x0 + cs : x0, cy = slot >= 2 ? y0 + cs : y0;
-            g.beginPath();
-            g.moveTo(cx, cy);
-            g.lineTo(cx + (cx === x0 ? leg : -leg), cy);
-            g.lineTo(cx, cy + (cy === y0 ? leg : -leg));
-            g.closePath();
-            g.fill();
-          } else g.fillRect(x0, y0, cs, cs);   // fill, and tiles until the site has tilesets
-        }
-      }
-    });
-    if (cs >= 8) {
-      g.strokeStyle = 'rgba(0,0,0,0.12)';
-      g.lineWidth = 1;
-      g.beginPath();
-      for (let x = 0; x <= w; x++) { g.moveTo(ox + x * cs + 0.5, oy); g.lineTo(ox + x * cs + 0.5, oy + h * cs); }
-      for (let y = 0; y <= h; y++) { g.moveTo(ox, oy + y * cs + 0.5); g.lineTo(ox + w * cs, oy + y * cs + 0.5); }
-      g.stroke();
-    }
-    // the cells the last rule application matched / wrote; a finished run shows just the level
-    // in colours no tag value uses, over a dark outline so they show on any cell
-    (state.done ? [] : state.highlights || []).forEach(hl => {
-      const layer = lvl.layers[hl.layer];
-      if (!layer || look.view(layer, hl.layer) === 'hidden') return;
-      const x0 = ox + hl.x * cs + 1, y0 = oy + hl.y * cs + 1;
-      g.lineWidth = 4;
-      g.strokeStyle = 'rgba(0,0,0,0.7)';
-      g.strokeRect(x0, y0, cs - 2, cs - 2);
-      g.lineWidth = 2;
-      g.strokeStyle = hl.what === 'write' ? '#ff3df2' : '#ffffff';
-      g.strokeRect(x0, y0, cs - 2, cs - 2);
-    });
-    return { cs, ox, oy, w, h };
-  }
-
-  // every value on a drawn tag layer, hand-picked and palette colours alike: [name, colour]
-  function legendFor(lvl, look) {
-    const seen = new Map();
-    lvl.layers.forEach((l, i) => {
-      const view = look.view(l, i);
-      if (l.isNumber || view === 'hidden' || view === 'border') return;
-      l.cells.forEach(c => c.forEach(n => { if (!seen.has(n)) seen.set(n, look.color(l, [n])); }));
-    });
-    return [...seen];
   }
 
   // ---------- the widget ----------
@@ -357,16 +129,7 @@
     let worker = null, runToken = 0, runTimer = null, pending = false;
     let sessionId = -1;
     let mod = null;
-    // Layer views (spec B.8): the @view directives, and what the user switched this session.
-    // A user's choice lasts until the layer's directive changes.
-    let dirViews = {}, tilesets = {}, userViews = {};
-    let rampRange = {};    // number layer -> { lo, hi } seen so far in this run
-    let valueIndex = {};   // layer -> { value: position in its tagset }, for the marker shapes
-    let layerTag = {};     // layer -> its tagset
-    let slots = {};        // tagset -> { value: palette slot }, for values without a NAMED colour
-    let colorKey = {};     // tagset -> { value: its @name, if it has one }
-    let chipsKey = '';
-    let playTimer = null;
+    let playing = null;    // the player (js/ls-view.js) while Play runs
     let debounce = null;
     let last = null;
 
@@ -378,7 +141,7 @@
       (opts.editor === false ? '' :
         opts.diagUnderEditor ? '<div class="edit-col">' + editorHtml + diagHtml + '</div>' : editorHtml) +
       '<div class="output">' +
-        '<div class="canvas-wrap"><canvas width="960" height="' + (opts.height || 600) + '"></canvas>' +
+        '<div class="canvas-wrap"><canvas style="aspect-ratio: 960 / ' + (opts.height || 600) + '"></canvas>' +
         '<div class="status"></div><div class="cell-tip" hidden></div></div>' +
         '<div class="controls">' +
           '<button class="run"><i class="ph ph-play"></i> Run</button>' +
@@ -397,15 +160,15 @@
       '</div>';
 
     const $ = s => host.querySelector(s);
-    const canvas = $('canvas'), status = $('.status'), errBox = $('.error');
-    // the chip on the canvas; errors (compile error, stopped, ...) are red like the error messages
-    function setStatus(text, isError) {
-      status.textContent = text;
-      status.classList.toggle('bad', !!isError);
-    }
-    // a run's time, like the native debugger's status bar. Browsers coarsen the clock (Safari and
-    // Firefox to 1 ms), so whole milliseconds; a run under the clock's grain reads "< 1 ms".
-    function fmtMs(ms) { return ms < 1 ? '< 1 ms' : Math.round(ms) + ' ms'; }
+    const canvas = $('canvas'), errBox = $('.error');
+    // the map, its chips, legend, cell inspector and status chip: js/ls-view.js. Graphs come from
+    // the stepping session, or from the worker's run (lastGraphs)
+    let lastGraphs = null;
+    const view = new LV.View({ canvas, tip: $('.cell-tip'), chips: $('.layer-chips'), legend: $('.legend'), status: $('.status'),
+      graphOf: n => sessionId >= 0 && mod ? JSON.parse(mod.run_graph(sessionId, n)) : lastGraphs && lastGraphs[n] ? JSON.parse(lastGraphs[n]) : null });
+    host.lsView = view;   // for the console
+    // errors (compile error, stopped, ...) are red like the error messages
+    const setStatus = (text, isError) => view.setStatus(text, isError);
     const diagBox = $('.diag-list');
     if (opts.editor !== false && !window.LVS_CM) {
       // a local checkout without the bundle: say how to build it instead of failing silently
@@ -466,213 +229,33 @@
 
     function source() { return ed ? ed.value() : sample.source; }
     function showError(msg) { errBox.hidden = !msg; errBox.textContent = msg || ''; }
-    function stopPlay() { if (playTimer) { cancelAnimationFrame(playTimer); playTimer = null; } $('.play').innerHTML = '<i class="ph ph-film-strip"></i> Play'; }
+    function stopPlay() { if (playing) { playing.stop(); playing = null; } $('.play').innerHTML = '<i class="ph ph-film-strip"></i> Play'; }
     function endSession() { if (sessionId >= 0 && mod) { mod.run_end(sessionId); } sessionId = -1; }
 
-    document.addEventListener('ls-themechange', () => {
-      if (ed) sync();   // the editor tints follow the theme
-      if (last) render(last);
-    });
-
-    // A layer's view: the user's switch, else its @view, else fill for the first layer and
-    // shape for the rest. Known before the run starts, so it never changes while playing.
-    function baseView(layer, i) {
-      let v = dirViews[layer.name] || (i === 0 ? 'fill' : 'shape');
-      if (v === 'ramp' && !layer.isNumber) v = 'fill';
-      return v === 'tiles' ? 'fill' : v;
-    }
-    // A tag value's colour is its @color, else comes from its @name, else its own name: the NAMED colour of that
-    // name, else the palette slot its hash picks, moved on to the next free one if an earlier
-    // value of the tagset has it. So a name looks the same in every file, and two values of
-    // one tagset never share a colour.
-    function tagColor(tagset, name) {
-      const given = (dirColors[tagset] || {})[name];   // @color wins over every default
-      if (given) return given;
-      const key = (colorKey[tagset] || {})[name] || name;
-      const slot = (slots[tagset] || {})[name];
-      return named(key) || (slot !== undefined ? paletteAt(slot) : hashColor(key));
-    }
-    const look = {
-      view: (layer, i) => userViews[layer.name] || baseView(layer, i),
-      color: (layer, cell) => layer.isNumber ? numberColor(cell) : tagColor(layerTag[layer.name], cell[0]),
-      range: layer => rampRange[layer.name] || { lo: 0, hi: 0 },
-      shape(layer, cell) {
-        const at = layer.isNumber ? cell : (valueIndex[layer.name] || {})[cell[0]] ?? strHash(cell[0]);
-        return SHAPES[((at % SHAPES.length) + SHAPES.length) % SHAPES.length];
-      }
-    };
-    // number layers: the ramp range only widens during a run (spec B.8)
-    function widenRanges(lvl) {
-      lvl.layers.forEach(l => {
-        if (!l.isNumber) return;
-        const r = rampRange[l.name] || (rampRange[l.name] = { lo: Infinity, hi: -Infinity });
-        l.cells.forEach(c => { if (c !== null) { if (c < r.lo) r.lo = c; if (c > r.hi) r.hi = c; } });
-      });
-    }
-    // one chip per layer: its name shows or hides it, its menu switches the view
-    function buildChips(lvl) {
-      const chips = $('.layer-chips');
-      chips.innerHTML = '';
-      lvl.layers.forEach((layer, i) => {
-        const view = look.view(layer, i);
-        const c = document.createElement('span');
-        c.className = 'chip' + (view === 'hidden' ? '' : ' on');
-        if (view === 'text' && geom && geom.cs < TEXT_MIN_CELL)
-          c.title = 'The cells are too small for text here; hover a cell to read its values';
-        else if (dirViews[layer.name] === 'tiles')
-          c.title = 'tileset ' + (tilesets[layer.name] || '?') + ': the site has no tilesets yet, so the layer is drawn as fill';
-        const name = document.createElement('span');
-        name.textContent = layer.name;
-        name.title = 'Show or hide the layer';
-        name.onclick = () => {
-          const base = baseView(layer, i);
-          userViews[layer.name] = view !== 'hidden' ? 'hidden' : base !== 'hidden' ? base : i === 0 ? 'fill' : 'shape';
-          render(last);
-        };
-        const menu = document.createElement('select');
-        menu.className = 'chip-view';
-        menu.title = 'How the layer is drawn';
-        menu.setAttribute('aria-label', 'View of ' + layer.name);
-        VIEWS.filter(v => v !== 'ramp' || layer.isNumber).forEach(v => menu.add(new Option(v, v)));
-        menu.value = view;
-        menu.onchange = () => { userViews[layer.name] = menu.value; render(last); };
-        c.append(name, menu);
-        chips.appendChild(c);
-      });
-    }
+    document.addEventListener('ls-themechange', () => { if (ed) sync(); });   // the editor tints follow the theme; the view redraws itself
 
     // ms: how long a whole run took (Run, or an edit), shown once it is done
-    function render(state, ms) {
-      last = state;
-      const lvl = state.level;
-      widenRanges(lvl);
-      const key = lvl.layers.map((l, i) => l.name + ':' + l.isNumber + ':' + look.view(l, i)).join(',') +
-        ':' + (geom && geom.cs < TEXT_MIN_CELL);
-      if (key !== chipsKey) { chipsKey = key; buildChips(lvl); }
-      geom = drawState(canvas, state, look);
-      showTip();
-      $('.legend').innerHTML = legendFor(lvl, look)
-        .map(([n, color]) => '<span><i style="background:' + color + '"></i>' + esc(n) +
-          (displayNames[n] ? ' <em>' + esc(displayNames[n]) + '</em>' : '') + '</span>').join('');
-      setStatus((state.done ? 'done' : 'statement ' + Math.min(state.statementIndex + 1, state.statementCount) +
-        ' / ' + state.statementCount) + ' · ' + lvl.width + '×' + lvl.height +
-        (state.done && ms !== undefined ? ' · ' + fmtMs(ms) : ''));
-    }
-
-    // ---- cell inspector: every layer's value at the cell under the pointer, with @name names ----
-    const tip = $('.cell-tip');
-    let geom = null, hoverAt = null;
-    function cellAt(e) {
-      if (!geom) return null;
-      const r = canvas.getBoundingClientRect();
-      const k = Math.min(r.width / canvas.width, r.height / canvas.height);   // object-fit: contain
-      const px = (e.clientX - r.left - (r.width - canvas.width * k) / 2) / k;
-      const py = (e.clientY - r.top - (r.height - canvas.height * k) / 2) / k;
-      const x = Math.floor((px - geom.ox) / geom.cs), y = Math.floor((py - geom.oy) / geom.cs);
-      return x >= 0 && y >= 0 && x < geom.w && y < geom.h ? { x, y } : null;
-    }
-    function valueText(layer, cell) {
-      if (layer.isNumber) return cell === null ? '·' : String(cell);
-      if (!cell.length) return '·';
-      return cell.map(n => displayNames[n] ? esc(displayNames[n]) + ' <i>' + esc(n) + '</i>' : esc(n)).join(' | ');
-    }
-    function showTip() {
-      const at = hoverAt && last && last.level && geom && hoverAt.x < geom.w && hoverAt.y < geom.h ? hoverAt : null;
-      tip.hidden = !at;
-      if (!at) return;
-      const lvl = last.level, i = at.y * lvl.width + at.x;
-      tip.innerHTML = '<b>' + at.x + ', ' + at.y + '</b>' + lvl.layers.map(l =>
-        '<div' + (look.view(l, lvl.layers.indexOf(l)) === 'hidden' ? ' class="off"' : '') + '><span>' + esc(l.name) + '</span>' +
-        valueText(l, l.cells[i]) + '</div>').join('');
-    }
-    canvas.addEventListener('mousemove', e => {
-      hoverAt = cellAt(e);
-      showTip();
-      const w = canvas.parentNode.getBoundingClientRect(), x = e.clientX - w.left, y = e.clientY - w.top;
-      tip.style.left = x < w.width / 2 ? x + 14 + 'px' : '';
-      tip.style.right = x < w.width / 2 ? '' : w.width - x + 14 + 'px';
-      tip.style.top = y < w.height / 2 ? y + 14 + 'px' : '';
-      tip.style.bottom = y < w.height / 2 ? '' : w.height - y + 14 + 'px';
-    });
-    canvas.addEventListener('mouseleave', () => { hoverAt = null; tip.hidden = true; });
+    function render(state, ms) { last = state; view.render(state, ms); }
 
     // ---- inspection: decorations and diagnostics come from one inspect_json call per edit ----
     let insp = null, diag = null;
     // shown: the diagnostics on screen. While typing it only loses entries; new ones appear
     // once the edit has settled for SETTLE_MS, and the program reruns then too.
-    let shown = null, view = null, settleTimer = null;
+    let shown = null, deco = null, settleTimer = null;   // deco: the editor decorations
     const SETTLE_MS = 500;
-    // The playback clock that @hold counts in (spec B.6): ticks per second.
-    const PLAY_FPS = 30;
-    // From the tool directives (spec Appendix B): value -> its @name, and
-    // "sequence#index" -> the statement's @speed and @hold.
-    let displayNames = {}, speeds = {}, holds = {}, dirColors = {};   // dirColors: tagset -> value -> @color
     // the editor's tag-value backgrounds come from the map
     function editorColor(info) {
-      if (info.number !== undefined) return editorTint(numberColor(info.number));
-      return editorTint(tagColor(info.tag, info.name));
+      if (info.number !== undefined) return editorTint(LV.numberColor(info.number));
+      return editorTint(view.tagColor(info.tag, info.name));
     }
     function inspectNow() {
       insp = null;
       if (!mod) return;
       try { insp = JSON.parse(mod.inspect_json(source(), fileName, resolver(fileName))); } catch (e) { insp = null; }
-      displayNames = {};
-      speeds = {};
-      holds = {};
-      dirColors = {};
-      const prevViews = dirViews;
-      colorKey = {};
-      dirViews = {};
-      tilesets = {};
-      ((insp && insp.directives) || []).forEach(d => {
-        if (d.key === 'name') {
-          displayNames[d.target.name] = d.value;
-          (colorKey[d.target.owner] || (colorKey[d.target.owner] = {}))[d.target.name] = d.value;
-        }
-        if (d.key === 'color') (dirColors[d.target.owner] || (dirColors[d.target.owner] = {}))[d.target.name] = d.value;
-        if (d.key === 'speed') speeds[d.target.owner + '#' + d.target.index] = +d.value;
-        if (d.key === 'hold') holds[d.target.owner + '#' + d.target.index] = +d.value;
-        if (d.key === 'view') dirViews[d.target.name] = d.value;
-        if (d.key === 'tileset') tilesets[d.target.name] = d.value;
-      });
-      Object.keys(userViews).forEach(n => { if (dirViews[n] !== prevViews[n]) delete userViews[n]; });
-      valueIndex = {};
-      layerTag = {};
-      slots = {};
-      if (insp && insp.symbols) {
-        const tags = {};
-        (insp.symbols.tags || []).forEach(t => {
-          tags[t.name] = t.values.map(v => v.name);
-          const taken = new Set();
-          slots[t.name] = {};
-          t.values.forEach(v => {
-            const key = (colorKey[t.name] || {})[v.name] || v.name;
-            if (NAMED[key]) return;
-            let slot = strHash(key) % PALETTE.length;
-            for (let i = 0; i < PALETTE.length && taken.has(slot); i++) slot = (slot + 1) % PALETTE.length;
-            taken.add(slot);
-            slots[t.name][v.name] = slot;
-          });
-        });
-        (insp.symbols.layers || []).forEach(l => {
-          if (!tags[l.type]) return;
-          layerTag[l.name] = l.type;
-          valueIndex[l.name] = {};
-          tags[l.type].forEach((v, i) => { valueIndex[l.name][v] = i; });
-        });
-      }
-    }
-    // The @speed pace at a run state: the innermost statement on its stack with one (a sequence
-    // application's covers its body). undefined: none; negative: -N, one step every N ticks.
-    function paceOf(state) {
-      let pace;
-      (state.stack || []).forEach(f => { const p = speeds[f.sequence + '#' + f.index]; if (p !== undefined) pace = p; });
-      return pace;
-    }
-    // The @hold at a statement's begin: the largest of the statements that finished since the last
-    // begin. 0: none.
-    function holdOf(state) {
-      return (state.finished || []).reduce((h, f) => Math.max(h, holds[f.sequence + '#' + f.index] || 0), 0);
+      // the root and the modules it uses, for the status line's statement code
+      const files = window.LVS_FILES || {}, sources = { [fileName]: source() };
+      ((insp && insp.symbols && insp.symbols.modules) || []).forEach(n => { if (files[n]) sources[n] = files[n]; });
+      view.setInspection(insp, sources);
     }
     // The file directives @seed and @param (spec Appendix B), as the debugger uses them: on the
     // first inspection @param fills the params that have no saved value, and later an edited
@@ -718,7 +301,7 @@
       inspectNow();
       const bgs = insp ? model.cellRanges(src, insp, window.LVS_EDITOR, fileName, editorColor) : [];
       diag = insp ? model.diagnosticRanges(src, insp, fileName) : null;
-      view = { bgs };
+      deco = { bgs };
       applyFileDirectives();
       paint(typing);
     }
@@ -729,7 +312,7 @@
       // underlines and hover messages: the diagnostics in this file
       const lint = (shown ? shown.rows : []).filter(r => r.at !== null && r.from !== null)
         .map(r => ({ from: r.from, to: r.to, severity: r.severity === 'error' ? 'error' : 'warning', message: r.message }));
-      ed.paint(insp, view.bgs, lint);
+      ed.paint(insp, deco.bgs, lint);
       renderDiagList();
     }
     function renderDiagList() {
@@ -760,7 +343,7 @@
       endSession();
       showError('');
       if (blocked()) return false;
-      rampRange = {};
+      view.resetRun();
       const id = mod.run_begin(source(), fileName, seed >>> 0, 'main', resolver(fileName), params);
       if (id < 0) { showError(mod.run_last_error()); setStatus('compile error', true); return false; }
       sessionId = id;
@@ -802,7 +385,8 @@
         clearTimeout(runTimer);
         pending = false;
         if (e.data.error) { showError(e.data.error); setStatus('compile error', true); return; }
-        rampRange = {};
+        view.resetRun();
+        lastGraphs = e.data.graphs || null;
         render(JSON.parse(e.data.state), e.data.ms);
       };
       worker.onerror = () => { stopWorker(); showError('The run worker failed to start.'); setStatus('runtime unavailable', true); };
@@ -813,7 +397,7 @@
         setStatus('stopped', true);
       }, RUN_LIMIT_MS);
       worker.postMessage({ token, source: source(), name: fileName, seed, params: Object.assign({}, params),
-        files: window.LVS_FILES || {} });
+        files: window.LVS_FILES || {}, graphs: view.graphNames || [] });
     }
 
     function scheduleRun(ms) { clearTimeout(debounce); debounce = setTimeout(runAll, ms || 250); }
@@ -841,45 +425,21 @@
       $('.play').innerHTML = '<i class="ph ph-pause"></i> Pause';
       play();
     }
-    $('.play').onclick = () => { if (playTimer) stopPlay(); else startPlay(); };
+    $('.play').onclick = () => { if (playing) stopPlay(); else startPlay(); };
     $('.dice').onclick = () => { seed = Math.floor(Math.random() * 1e6); seedInput.value = seed; changed(); runAll(); };
     seedInput.addEventListener('input', () => {
       const v = parseInt(seedInput.value, 10);
       if (!Number.isNaN(v) && v >= 0) { seed = v; changed(); scheduleRun(); }
     });
 
-    // Animate: steps per frame accelerate so long generations still finish in a few seconds.
-    // A finished statement's @hold keeps its result for that many ticks of the playback clock
-    // first (spec B.6), PLAY_FPS ticks a second; the hold does not count toward the speed-up.
-    // @speed=-N waits N ticks before each step (spec B.5); neither does that wait.
+    // Animate, paced by @speed and @hold (spec B.5, B.6): js/ls-view.js
     function play() {
-      let t0 = performance.now(), holdUntil = 0;
-      const frame = () => {
-        if (performance.now() < holdUntil) { playTimer = requestAnimationFrame(frame); return; }
-        let hold = 0;
-        // the statement's @speed steps per frame (0: all of it; -N: one), else a pace that speeds up
-        const pace = last ? paceOf(last) : undefined;
-        const perFrame = pace !== undefined ? (pace < 0 ? 1 : pace || Infinity)
-          : 1 + Math.floor(Math.pow(Math.max(0, performance.now() - t0) / 700, 2.2));
-        const at = JSON.stringify(last && last.stack), f0 = performance.now();
-        let state;
-        for (let i = 0; i < perFrame; i++) {
-          state = JSON.parse(mod.run_play_step(sessionId));
-          if (state.atStatementBegin && (hold = holdOf(state)) > 0) break;
-          if (state.done || performance.now() - f0 > 50) break;   // keep the page live
-          // a new statement may set its own pace
-          if (pace !== undefined && JSON.stringify(state.stack) !== at) break;
-        }
-        render(state);
-        if (state.done) { playTimer = null; stopPlay(); opts.onFinish && opts.onFinish(); return; }
-        // the wait after this step: its statement's hold, then a slow @speed's ticks (a begin
-        // shows nothing new, so it does not wait)
-        const slow = state.atStatementBegin ? undefined : paceOf(state);
-        const ticks = hold + (slow < 0 ? -slow : 0);
-        if (ticks > 0) { const ms = ticks * 1000 / PLAY_FPS; holdUntil = performance.now() + ms; t0 += ms; }
-        playTimer = requestAnimationFrame(frame);
-      };
-      playTimer = requestAnimationFrame(frame);
+      playing = LV.player({
+        step: () => JSON.parse(mod.run_play_step(sessionId)),
+        render, pace: st => view.paceOf(st), hold: st => view.holdOf(st),
+        done: () => { playing = null; stopPlay(); opts.onFinish && opts.onFinish(); }
+      });
+      playing.play(last);
     }
 
     if (ed) sync();

@@ -13,6 +13,8 @@
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
   --grad: linear-gradient(135deg, var(--ls-yellow) 0%, var(--ls-green) 50%, var(--ls-teal) 100%);
+  /* for ../css/ls-view.css, as css/style.css sets them for the site's dark theme */
+  --ls-deep: #06352c; --hi: var(--ls-yellow); --canvas-bg: #12201c; --tip-bg: rgba(8, 20, 17, 0.94); --err-text: #ffb3c4;
   --match: #ffffff;
   --write: #ff3df2;
   --tk-kw: #f5dd7e; --tk-ty: #6fd8c0; --tk-fn: #8fd3ff; --tk-num: #ffb286; --tk-cm: #6b8179;
@@ -21,6 +23,9 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #050b09; overflow: hidden; }
+/* the run widgets (../css/ls-view.css) are sized in rem: 1.25x the site's 16px, readable on the
+   1920x1080 stage without crowding the slide. The deck's own text is in px, so nothing else changes. */
+html { font-size: 20px; }
 body { font-family: var(--sans); color: var(--text); }
 
 #stage {
@@ -46,7 +51,7 @@ h2 .k { color: var(--muted); font-weight: 500; }
 h3 { font-size: 34px; font-weight: 650; color: var(--ls-green); margin-bottom: 14px; }
 p, li { font-size: 34px; line-height: 1.4; }
 .muted { color: var(--muted); }
-.small { font-size: 26px; }
+.small { font-size: 22px; line-height: 1.45; }
 .big { font-size: 52px; line-height: 1.25; font-weight: 600; }
 code, .mono { font-family: var(--mono); }
 p code, li code { font-size: 0.88em; color: var(--ls-yellow); background: rgba(255,255,255,0.06); padding: 0 8px; border-radius: 6px; }
@@ -99,37 +104,17 @@ pre.code .ln[data-part] { position: relative; }
 .part-layers { box-shadow: inset 6px 0 0 #6fd8c0; }
 .part-rules  { box-shadow: inset 6px 0 0 #8fd3ff; }
 .part-seq    { box-shadow: inset 6px 0 0 #c9a7ff; }
-.legend { display: flex; gap: 10px 28px; flex-wrap: wrap; font-size: 24px; margin-top: 14px; }
-.legend span { display: inline-flex; align-items: center; gap: 10px; }
-.legend i { width: 18px; height: 18px; border-radius: 4px; display: inline-block; }
+.partlegend { display: flex; gap: 10px 28px; flex-wrap: wrap; font-size: 21px; margin-top: 14px; }
+.partlegend span { display: inline-flex; align-items: center; gap: 10px; }
+.partlegend i { width: 18px; height: 18px; border-radius: 4px; display: inline-block; }
 
 /* ---------- live widget ---------- */
 .lw { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 
-/* the cell inspector: every layer's value under the pointer (as in the lab, docs/css/style.css) */
-.cell-tip { position: absolute; z-index: 3; pointer-events: none; font: 19px/1.45 var(--mono); color: var(--text);
-  background: rgba(8, 18, 15, 0.94); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; white-space: nowrap;
-  box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
-.cell-tip b { color: var(--ls-yellow); font-weight: 600; }
-.cell-tip span { display: inline-block; min-width: 6.5em; color: var(--muted); }
-.cell-tip i { color: var(--muted); font-style: normal; }
-.cell-tip .off { opacity: 0.5; }
-.cell-tip .on span { color: #6fd8c0; }
-.lw canvas { display: block; width: 100%; flex: 1; min-height: 0; border-radius: 12px; }
-.lw .bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 22px; color: var(--muted); }
-.lw .bar button {
-  white-space: nowrap;
-  font: inherit; font-size: 20px; color: var(--text); background: rgba(255,255,255,0.07);
-  border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer;
-}
-.lw .bar button:hover { background: rgba(255,255,255,0.15); }
-.lw .bar .status { margin-left: auto; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lw .err { color: #ffb3c4; font-family: var(--mono); font-size: 20px; white-space: pre-wrap; }
-.lw.compact .bar { display: none; }
-.lw .cap { font-family: var(--mono); font-size: 23px; color: var(--ls-yellow); margin-top: 10px; text-align: center; }
-.lw .cap2 { font-size: 21px; color: var(--muted); text-align: center; margin-top: 2px; }
+.lw .cap { font-family: var(--mono); font-size: 21px; color: var(--ls-yellow); margin-top: 10px; text-align: center; }
+.lw .cap2 { font-size: 19px; color: var(--muted); text-align: center; margin-top: 2px; }
 
-.keylegend { display: flex; gap: 26px; font-size: 24px; color: var(--muted); margin-top: 10px; }
+.keylegend { display: flex; gap: 26px; font-size: 21px; color: var(--muted); margin-top: 10px; }
 .keylegend b { display: inline-block; width: 22px; height: 22px; border: 3px solid; border-radius: 3px; vertical-align: -3px; margin-right: 8px; }
 
 /* ---------- misc blocks ---------- */
@@ -158,8 +143,8 @@ pre.code .ln[data-part] { position: relative; }
 #notes.show { display: block; }
 aside.notes { display: none; }
 
-.slide > p button, .slide .col button.reseedall, .slide button.playall {
-  font: inherit; font-size: 22px; color: var(--text); background: rgba(255,255,255,0.07);
+.slide button.reseedall, .slide button.playall {
+  font: inherit; font-size: 19px; margin-left: 16px; color: var(--text); background: rgba(255,255,255,0.07);
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 16px; cursor: pointer; vertical-align: middle;
 }
 
@@ -172,7 +157,7 @@ h2 .k code { font-size: 0.85em; color: var(--ls-yellow); }
   font-size: 25px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
 .idea.on > b { background: var(--ls-green); color: #0b1512; }
 .idea h3 { font-size: 31px; margin-bottom: 2px; }
-.idea p { font-size: 23px; line-height: 1.35; color: var(--muted); }
+.idea p { font-size: 21px; line-height: 1.35; color: var(--muted); }
 .i3 { position: relative; min-height: 0; border-radius: 14px;
   background: radial-gradient(ellipse at 50% 40%, rgba(63,196,110,0.07), transparent 70%); }
 .i3 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
@@ -193,3 +178,39 @@ h2 .k code { font-size: 0.85em; color: var(--ls-yellow); }
 .i3 .hint { position: absolute; left: 22px; top: 16px; font-size: 19px; color: var(--muted); opacity: 0.8; pointer-events: none; }
 .i3 .hint b { font-family: var(--mono); color: var(--text); }
 .i3 .err { position: absolute; inset: 20px; color: #ffb3c4; font-family: var(--mono); font-size: 20px; white-space: pre-wrap; }
+
+/* ---------- slides 5-19 ---------- */
+code.plain { font-size: 0.9em; color: var(--ls-green); }
+.bigpair { display: flex; align-items: center; gap: 30px; }
+.bigpair .pat { gap: 6px; padding: 10px; border-radius: 12px; }
+.bigpair .pat div { border-radius: 8px; }
+.bigpair .arrow { font-size: 60px; }
+.tokens { display: grid; grid-template-columns: auto 1fr; gap: 12px 26px; align-items: baseline; font-size: 25px; }
+.tokens > div { display: contents; }
+.tokens code { color: var(--ls-yellow); font-size: 0.95em; }
+.tokens span { color: var(--muted); }
+.tokens span code { font-size: 0.9em; }
+.modecap { font-size: 22px; color: var(--muted); margin-top: 14px; text-align: center; }
+.modecap code { color: var(--ls-yellow); font-size: 0.95em; margin-right: 8px; }
+pre.code.oppre { align-self: center; margin-top: 18px; }
+.steps.big li { font-size: 30px; margin-bottom: 22px; padding-left: 66px; }
+.steps.big li::before { width: 48px; height: 48px; font-size: 26px; }
+pre.code.typed-err { color: var(--text); border-color: rgba(255, 92, 138, 0.45); white-space: pre-wrap; }
+.shot { width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+
+
+/* the run widget on a slide: the site's parts (../css/ls-view.css), laid out to fill the slide's box */
+.lw .canvas-wrap { flex: 1; min-height: 0; display: flex; }
+.lw .canvas-wrap canvas { flex: 1; min-width: 0; width: 100%; height: 100%; }
+.lw.compact .controls { display: none; }
+.lw.bare .canvas-wrap { border: 0; background: none; padding: 0; }
+/* the status under the controls rather than over the map, so the running statement has a whole line */
+.lw .status.line { position: static; display: block; max-width: none; margin-top: 0.5rem; padding: 0; background: none; color: var(--muted); }
+.lw.compact .status.line { display: none; }
+/* the 3D slide's own inspector (idea3d.js), in the shared look */
+.i3 .cell-tip { position: absolute; z-index: 3; pointer-events: none; font: 0.72rem/1.45 var(--mono); color: var(--text);
+  background: var(--tip-bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.35rem 0.6rem; white-space: nowrap; }
+.i3 .cell-tip b { color: var(--hi); font-weight: 600; }
+.i3 .cell-tip span { display: inline-block; min-width: 5.5em; color: var(--muted); }
+.i3 .cell-tip i { color: var(--muted); font-style: normal; }
+.i3 .cell-tip .on span { color: #6fd8c0; }

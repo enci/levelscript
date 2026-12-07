@@ -1,0 +1,142 @@
+/* The run view's parts (js/ls-view.js), shared by the site's widgets and the talk deck: the canvas
+   frame, status chip, cell inspector, controls, layer chips and legend. Scoped to .lvs-widget, the
+   class every widget host carries. Sizes are in rem: the deck scales them for the projector by
+   setting its root font size. Colours come from the page's variables (css/style.css :root, or
+   talk/talk.css for the deck): --panel --line --text --muted --hi --ls-green --ls-deep --grad
+   --tip-bg --canvas-bg --bg-2 --err-text --mono --sans. Load it before the page's own stylesheet,
+   so page rules (the hero's) can still override. */
+
+.lvs-widget .canvas-wrap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas-bg);
+  padding: 0.6rem;
+}
+
+.lvs-widget .canvas-wrap canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
+
+.lvs-widget .status {
+  position: absolute;
+  left: 0.9rem;
+  bottom: 0.8rem;
+  font: 0.72rem var(--mono);
+  color: #e3ece8;
+  background: rgba(6, 53, 44, 0.85);
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  max-width: calc(100% - 1.8rem);   /* the running statement's code is cut, not wrapped over the map */
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lvs-widget .status.bad { background: #ef476f; color: #fff; }
+
+/* the cell inspector: the cell under the pointer, every layer (hidden layers dimmed) */
+.lvs-widget .cell-tip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  font: 0.72rem/1.45 var(--mono);
+  color: var(--text);
+  background: var(--tip-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  white-space: nowrap;
+}
+.lvs-widget .cell-tip[hidden] { display: none; }
+.lvs-widget .cell-tip b { color: var(--hi); font-weight: 600; }
+.lvs-widget .cell-tip span { display: inline-block; min-width: 5.5em; color: var(--muted); }
+.lvs-widget .cell-tip i { color: var(--muted); font-style: normal; }
+.lvs-widget .cell-tip .off { opacity: 0.5; }
+
+.lvs-widget .controls { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.7rem; font: 0.8rem var(--mono); color: var(--muted); }
+.lvs-widget .controls .spacer { flex: 1; min-width: 0; }
+.lvs-widget .controls label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.lvs-widget .controls .seed-group { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; } /* the dice never wraps away from its seed */
+
+.lvs-widget .controls input {
+  width: 4.6rem;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  font: inherit;
+}
+
+.lvs-widget .controls .params { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin-left: 0.6rem; }
+.lvs-widget .controls .params:empty { display: none; }
+.lvs-widget .controls .params input { width: 3.8rem; }
+
+.lvs-widget .controls button {
+  font: 600 0.8rem var(--sans);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0.4rem 0.5rem;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.lvs-widget .controls .ph { font-size: 1em; vertical-align: -0.12em; } /* not the 1.15em of icons.css: the player row must fit on one line */
+.lvs-widget .controls button:hover { border-color: var(--ls-green); color: var(--hi); }
+.lvs-widget .controls button.run { background: var(--grad); color: var(--ls-deep); border: 0; }
+.lvs-widget .controls button.run:hover { color: var(--ls-deep); }
+
+.lvs-widget .error {
+  margin-top: 0.7rem;
+  padding: 0.7rem 0.9rem;
+  background: rgba(239, 71, 111, 0.1);
+  border: 1px solid rgba(239, 71, 111, 0.45);
+  border-left: 4px solid #ef476f;
+  border-radius: 6px;
+  color: var(--err-text);
+  font: 0.78rem/1.5 var(--mono);
+  white-space: pre-wrap;
+  max-height: 10rem;
+  overflow: auto;
+}
+
+.lvs-widget .error[hidden] { display: none; }
+
+.lvs-widget .layer-chips { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem; }
+
+.lvs-widget .chip {
+  font: 0.75rem var(--mono);
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.15rem 0.35rem 0.15rem 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  user-select: none;
+}
+.lvs-widget .chip > span { cursor: pointer; }
+
+.lvs-widget .chip.on { color: var(--ls-deep); background: var(--ls-green); border-color: var(--ls-green); font-weight: 700; }
+
+/* the layer's view (spec B.8), switched for this session */
+.lvs-widget .chip-view {
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  padding: 0 0.1rem 0 0.35rem;
+  cursor: pointer;
+}
+.lvs-widget .chip-view option { color: var(--text); background: var(--panel); }
+
+.lvs-widget .legend { display: flex; gap: 0.9rem; flex-wrap: wrap; margin-top: 0.6rem; font: 0.72rem var(--mono); color: var(--muted); }
+.lvs-widget .legend i { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+/* one frame per tagset (js/ls-view.js): its name, then its values; a value's @name beside it */
+.lvs-widget .legend .lg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.8rem;
+  border: 1px solid var(--line); border-radius: 6px; padding: 0.2rem 0.6rem; background: var(--panel); }
+.lvs-widget .legend .lg b { color: var(--hi); font-weight: 600; }
+.lvs-widget .legend em { font-style: normal; opacity: 0.7; }
+/* a graph layer's chip: toggles its overlay */
+.lvs-widget .chip.graph { padding-right: 0.7rem; }

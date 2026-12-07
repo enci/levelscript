@@ -26,6 +26,7 @@ While working on the editor, `npm --prefix web run watch` rebuilds the bundle on
 """
 import json
 import re
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +34,27 @@ ROOT = Path(__file__).resolve().parent.parent
 # Gallery sections, in order; samples within one sort by path (tutorials are
 # numbered, a game of several modules sits in its own subfolder).
 GROUPS = ["tutorial", "techniques", "games"]
+
+# The tilesets the site offers for a `tiles` view (spec B.8): name, image in
+# samples/tiles/, tile size. Kenney's CC0 sheets for now. The site keeps no sidecar: a program's `@tileset=X`
+# starts on the entry named X (any case), and the user may pick another per name.
+# The names match the samples' .lvs.json, so a sample looks as it does in the debugger.
+TILESETS = [
+    ("Platformer", "kenney_platformer.png", 18, 18),
+    ("Desert",     "kenney_desert.png",     16, 16),
+    ("Micro",      "kenney_micro_roguelike.png", 8, 8),
+]
+
+
+def tilesets() -> list:
+    """Copy the catalog's images to docs/tiles/ and list them for the site."""
+    src, dst = ROOT / "samples" / "tiles", ROOT / "docs" / "tiles"
+    dst.mkdir(parents=True, exist_ok=True)
+    out = []
+    for name, file, tw, th in TILESETS:
+        shutil.copyfile(src / file, dst / file)
+        out.append({"name": name, "file": "tiles/" + file, "tile_w": tw, "tile_h": th})
+    return out
 
 
 def header(src: str) -> str:
@@ -269,6 +291,7 @@ def main() -> None:
         raise SystemExit(f"sample names must be unique across folders: {', '.join(dupes)}")
 
     editor = editor_data()
+    tiles = tilesets()
     api = with_docs(api_entries((ROOT / "docs" / "spec.md").read_text(encoding="utf-8")),
                     reference_sections((ROOT / "docs" / "reference.md").read_text(encoding="utf-8")))
 
@@ -278,10 +301,12 @@ def main() -> None:
                    "window.LVS_VERSION = " + json.dumps(version()) + ";\n"
                    "window.LVS_SAMPLES = " + json.dumps(samples, separators=(",", ":")) + ";\n"
                    "window.LVS_FILES = " + json.dumps(files, separators=(",", ":")) + ";\n"
+                   "window.LVS_TILESETS = " + json.dumps(tiles, separators=(",", ":")) + ";\n"
                    "window.LVS_API = " + json.dumps(api, separators=(",", ":")) + ";\n"
                    "window.LVS_EDITOR = " + json.dumps(editor, separators=(",", ":")) + ";\n",
                    encoding="utf-8")
-    print(f"wrote {out.relative_to(ROOT)}: {len(samples)} samples, {len(files)} files, {len(api)} api entries")
+    print(f"wrote {out.relative_to(ROOT)}: {len(samples)} samples, {len(files)} files, "
+          f"{len(api)} api entries, {len(tiles)} tilesets")
 
 
 if __name__ == "__main__":

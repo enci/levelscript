@@ -1,8 +1,8 @@
 tag geo { rock, open }
 layers {
-    elevation: grid of number
+    elevation: grid of number   // @view=ramp
     level:  grid of geo
-    dist:   grid of number
+    dist:   grid of number      // @view=ramp
 }
 sequence main {
     resize(32, 24)

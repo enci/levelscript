@@ -2,7 +2,7 @@ tag geo { W, F, D }
 
 layers {
     zones: grid of number   // @view=border
-    level: grid of geo
+    level: grid of geo      // @view=fill
 }
 
 rule wall_between<rotation=90> {
@@ -20,7 +20,7 @@ rule door<rotation=90> {
 sequence main {
     resize(32, 20)
     bsp(into=zones, min=4, max=10)
-    everywhere wall_between
+    everywhere wall_between     // @speed=4
     everywhere { level[.] => level[F] }
-    scatter(14) door
+    scatter(14) door            // @speed=-5
 }
