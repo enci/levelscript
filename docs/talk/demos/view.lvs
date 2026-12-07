@@ -1,0 +1,22 @@
+tag geo { W, F, D }
+
+layers {
+    zones: grid of number
+    level: grid of geo
+    map:   graph of level(nodes=F, edges=D)
+}
+
+rule wall_between<rotation=90> {
+    zones[?a ?b] when (a != b) => level[* W]
+}
+
+// a door anywhere a wall separates two floors: no graph query, so cycles are fine
+rule door<rotation=90> { level[F W F] => level[* D *] }
+
+sequence main {
+    resize(32, 20)
+    bsp(into=zones, min=4, max=10)
+    everywhere wall_between
+    everywhere { level[.] => level[F] }
+    scatter(18) door
+}

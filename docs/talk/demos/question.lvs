@@ -1,0 +1,31 @@
+// The "?" on the last slide: a blocky glyph stamped by one rule, then a cave carved inside it.
+tag shape { Q, P }             // the hook, the dot
+tag geo   { W, R, F, G }       // wall, rim, floor, gem
+
+layers {
+    mask:  grid of shape       // @view=hidden
+    level: grid of geo
+}
+
+// the rim: glyph cells next to the outside, never carved
+rule rim<rotation=all> { mask[!. .] => level[R *] }
+
+// a drunkard's walk that carves only through wall, so it stays inside the glyph
+rule walk<rotation=all> { level[F W] => level[* F] }
+
+sequence main {
+    resize(5, 7)
+    once {
+        mask[. . . . ., . . . . ., . . . . ., . . . . ., . . . . ., . . . . ., . . . . .]
+        =>
+        mask[* Q Q Q *, Q Q * Q Q, * * * Q Q, * * Q Q *, * * Q * *, * * * * *, * * P * *]
+    }
+    upscale(6, 6)
+    pad(1)
+    everywhere rim
+    everywhere { mask[!.] level[.] => level[W] }
+    scatter(3) { mask[Q] level[W] => level[F] }
+    once { mask[P] level[W] => level[F] }
+    grow(600) walk
+    scatter(7) { level[F F F] => level[* G *] }
+}

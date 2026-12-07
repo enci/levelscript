@@ -65,6 +65,18 @@ a { color: var(--ls-green); }
   display: flex; justify-content: space-between; font-size: 22px; color: var(--muted);
 }
 .footer .brand { font-family: var(--mono); }
+.footer .right { display: flex; align-items: center; gap: 22px; }
+.footer .right img { height: 30px; opacity: 0.45; }
+/* BUas reads larger than TU Delft at one height, so it is smaller; and it sits lower, so the baseline
+   of "University" meets the baseline of "TUDelft". Measured in the SVGs: that baseline is at 0.95 of
+   the TU Delft logo's height and at 0.80 of the BUas logo's, so centred logos need the BUas one
+   moved down by 0.45 x (TU Delft height) - 0.30 x (BUas height). */
+.footer .right img + img { height: 26px; position: relative; top: 5.7px; }
+.slide[data-setup=question] .footer .right img { display: none; }   /* already large on the slide */
+.footer .pg { margin-left: 14px; min-width: 3.2em; text-align: right; }
+.unis { display: flex; gap: 48px; align-items: center; margin-top: 18px; }
+.unis img { height: 68px; opacity: 0.9; }
+.unis img[alt^=Breda] { height: 58px; position: relative; top: 13.2px; }   /* see .footer above */
 
 /* ---------- code ---------- */
 pre.code {
@@ -92,7 +104,17 @@ pre.code .ln[data-part] { position: relative; }
 .legend i { width: 18px; height: 18px; border-radius: 4px; display: inline-block; }
 
 /* ---------- live widget ---------- */
-.lw { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.lw { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
+/* the cell inspector: every layer's value under the pointer (as in the lab, docs/css/style.css) */
+.cell-tip { position: absolute; z-index: 3; pointer-events: none; font: 19px/1.45 var(--mono); color: var(--text);
+  background: rgba(8, 18, 15, 0.94); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+.cell-tip b { color: var(--ls-yellow); font-weight: 600; }
+.cell-tip span { display: inline-block; min-width: 6.5em; color: var(--muted); }
+.cell-tip i { color: var(--muted); font-style: normal; }
+.cell-tip .off { opacity: 0.5; }
+.cell-tip .on span { color: #6fd8c0; }
 .lw canvas { display: block; width: 100%; flex: 1; min-height: 0; border-radius: 12px; }
 .lw .bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 22px; color: var(--muted); }
 .lw .bar button {
@@ -140,3 +162,34 @@ aside.notes { display: none; }
   font: inherit; font-size: 22px; color: var(--text); background: rgba(255,255,255,0.07);
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 16px; cursor: pointer; vertical-align: middle;
 }
+
+/* ---------- slide 3: the idea, in 3D ---------- */
+h2 .k code { font-size: 0.85em; color: var(--ls-yellow); }
+.ideas { display: flex; flex-direction: column; gap: 18px; }
+.idea { display: flex; gap: 20px; align-items: flex-start; opacity: 0.45; transition: opacity 300ms; }
+.idea.on { opacity: 1; }
+.idea > b { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--ls-teal); color: #fff;
+  font-size: 25px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+.idea.on > b { background: var(--ls-green); color: #0b1512; }
+.idea h3 { font-size: 31px; margin-bottom: 2px; }
+.idea p { font-size: 23px; line-height: 1.35; color: var(--muted); }
+.i3 { position: relative; min-height: 0; border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 40%, rgba(63,196,110,0.07), transparent 70%); }
+.i3 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.i3 canvas:active { cursor: grabbing; }
+.i3 .lbls { position: absolute; inset: 0; pointer-events: none; }
+.i3 .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: var(--mono); font-size: 22px; line-height: 1.2; }
+.i3 .lbl > div { position: absolute; right: 18px; top: 0; transform: translateY(-50%); text-align: right; }
+.i3 .lbl b { display: block; color: #6fd8c0; font-size: 26px; }
+.i3 .lbl span { display: block; color: var(--muted); font-size: 19px; }
+.i3 .lbl[data-k=map] b { color: var(--ls-yellow); }
+.i3 .tag { position: absolute; left: 0; top: 0; font-family: var(--mono); font-weight: 700; font-size: 24px; color: #0b1512;
+  background: var(--tk-var); border-radius: 8px; padding: 1px 9px; margin: -40px 0 0 -24px; }
+.i3 .cap { position: absolute; left: 22px; bottom: 18px; right: 22px; font-family: var(--mono); pointer-events: none;
+  text-shadow: 0 0 6px #0b1512, 0 0 12px #0b1512, 0 1px 2px #000; }
+.i3 .cap .stmt { font-size: 24px; }
+.i3 .cap .bind { font-size: 21px; color: var(--muted); margin-top: 6px; line-height: 1.45; min-height: 2.9em; }
+.i3 .state { position: absolute; right: 22px; top: 16px; font-family: var(--mono); font-size: 19px; color: var(--muted); pointer-events: none; }
+.i3 .hint { position: absolute; left: 22px; top: 16px; font-size: 19px; color: var(--muted); opacity: 0.8; pointer-events: none; }
+.i3 .hint b { font-family: var(--mono); color: var(--text); }
+.i3 .err { position: absolute; inset: 20px; color: #ffb3c4; font-family: var(--mono); font-size: 20px; white-space: pre-wrap; }

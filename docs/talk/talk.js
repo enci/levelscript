@@ -139,10 +139,30 @@
   const DIVERGE_POS = [[16, 42, 38], [220, 120, 50], [255, 220, 120]];
   const EMPTY = '#15231f';
 
+  // ---------- pixels and the cell inspector, shared with idea3d.js ----------
+  // device pixels per CSS pixel of `el`: the stage's scale (fit()) times devicePixelRatio
+  function stageScale(el) { return el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1; }
+  function pixelScale(el) { return Math.min(4, (window.devicePixelRatio || 1) * stageScale(el)); }
+  // a cell's value as the lab's inspector writes it (docs/js/main.js valueText)
+  function cellText(layer, cell) {
+    if (layer.isNumber) return cell === null ? '·' : String(cell);
+    return cell.length ? cell.map(esc).join(' | ') : '·';
+  }
+  // the tip next to the pointer, on the side with room; `over` is the element the pointer is on
+  function placeTip(tip, over, e) {
+    const host = tip.offsetParent || over, r = host.getBoundingClientRect(), s = stageScale(host);
+    const x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s, w = host.offsetWidth, h = host.offsetHeight;
+    tip.style.left = x < w / 2 ? x + 18 + 'px' : '';
+    tip.style.right = x < w / 2 ? '' : w - x + 18 + 'px';
+    tip.style.top = y < h / 2 ? y + 18 + 'px' : '';
+    tip.style.bottom = y < h / 2 ? '' : h - y + 18 + 'px';
+  }
+
   // ---------- live widget ----------
   // opts: file, entry, seed, views {layer: view}, graph (graph layer to overlay), graphColor (layer),
   //       speed (applications per frame), hold (frames held after a statement), code (pre to follow),
-  //       autoplay, loop, skip (statements to run before showing), caption, compact
+  //       autoplay, loop, skip (statements to run before showing), caption, compact,
+  //       bare (no background or grid lines: empty cells show the slide)
   class Live {
     constructor(host, opts) {
       this.host = host; this.o = Object.assign({ entry: 'main', seed: 1, speed: 1, hold: 8, views: {} }, opts);
@@ -150,7 +170,7 @@
       this.showGraph = !!this.o.graph;
       host.classList.add('lw');
       if (this.o.compact) host.classList.add('compact');
-      host.innerHTML = '<canvas></canvas><div class="err hide"></div>' +
+      host.innerHTML = '<canvas></canvas><div class="err hide"></div><div class="cell-tip hide"></div>' +
         '<div class="bar"><button data-a="play">▶ play</button><button data-a="step">step</button>' +
         '<button data-a="next">statement</button><button data-a="finish">finish</button>' +
         '<button data-a="reseed">reseed</button><button data-a="reset">reset</button>' +
@@ -163,7 +183,37 @@
       host.querySelector('.bar').addEventListener('click', e => {
         const a = e.target.dataset.a; if (a) this.act(a);
       });
+      this.tip = host.querySelector('.cell-tip'); this.hoverAt = null; this.geom = null;
+      this.canvas.addEventListener('mousemove', e => {
+        this.hoverAt = this.cellAt(e);
+        this.showTip();
+        placeTip(this.tip, this.canvas, e);
+      });
+      this.canvas.addEventListener('mouseleave', () => { this.hoverAt = null; this.showTip(); });
       this.ready = this.init();
+    }
+    // the cell under the pointer, from where draw() put the cells
+    cellAt(e) {
+      const G = this.geom; if (!G) return null;
+      const r = this.canvas.getBoundingClientRect();
+      const px = (e.clientX - r.left) * this.canvas.width / r.width, py = (e.clientY - r.top) * this.canvas.height / r.height;
+      const x = Math.floor((px - G.ox) / G.cs), y = Math.floor((py - G.oy) / G.cs);
+      return x >= 0 && y >= 0 && x < G.w && y < G.h ? { x, y } : null;
+    }
+    // every layer's value at the hovered cell, as the lab shows it; plus the graph node there
+    showTip() {
+      const at = this.hoverAt, st = this.state;
+      if (!at || !st || !st.level || at.x >= st.level.width || at.y >= st.level.height) { this.tip.classList.add('hide'); return; }
+      const lvl = st.level, i = at.y * lvl.width + at.x;
+      let html = '<b>' + at.x + ', ' + at.y + '</b>' + lvl.layers.map(l =>
+        '<div' + (this.view(l) === 'hidden' ? ' class="off"' : '') + '><span>' + esc(l.name) + '</span>' + cellText(l, l.cells[i]) + '</div>').join('');
+      if (this.o.graph && typeof this.mod.run_graph === 'function') {
+        const gd = this.tipGraph || (this.tipGraph = JSON.parse(this.mod.run_graph(this.id, this.o.graph)));
+        const n = gd.cells ? gd.cells[i] : -1;
+        html += '<div><span>' + esc(this.o.graph) + '</span>' + (n < 0 ? '·' : 'node ' + n + ' <i>size ' + gd.size[n] + ', degree ' + gd.adj[n].length + '</i>') + '</div>';
+      }
+      this.tip.innerHTML = html;
+      this.tip.classList.remove('hide');
     }
     async init() {
       try {
@@ -255,18 +305,21 @@
     }
     draw() {
       const st = this.state; if (!st || !st.level) return;
-      const c = this.canvas, dpr = 1;
-      const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+      // the canvas is drawn in device pixels: CSS size x the stage's scale x devicePixelRatio
+      const c = this.canvas, k = pixelScale(c);
+      const W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k);
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
       const g = c.getContext('2d');
       g.clearRect(0, 0, W, H);
       const lvl = st.level, w = lvl.width, h = lvl.height;
+      this.tipGraph = null;
       this.followCode();
       this.status();
-      if (!w || !h) return;
+      if (!w || !h) { this.geom = null; this.showTip(); return; }
       const cs = Math.max(2, Math.floor(Math.min(W / w, H / h)));
       const ox = Math.floor((W - w * cs) / 2), oy = Math.floor((H - h * cs) / 2);
-      g.fillStyle = EMPTY; g.fillRect(ox, oy, w * cs, h * cs);
+      this.geom = { cs, ox, oy, w, h, k };
+      if (!this.o.bare) { g.fillStyle = EMPTY; g.fillRect(ox, oy, w * cs, h * cs); }
       const RANK = { fill: 0, ramp: 0, diverge: 0, corner: 1, shape: 1, text: 1, border: 2 };
       const order = lvl.layers.map((layer, li) => ({ layer, li, view: this.view(layer) }))
         .filter(e => e.view !== 'hidden').sort((a, b) => RANK[a.view] - RANK[b.view] || a.li - b.li);
@@ -307,7 +360,7 @@
           }
           g.fillStyle = layer.isNumber ? paletteAt(cell) : this.color(layer, cell[0]);
           if (view === 'faint') { g.globalAlpha = 0.28; g.fillRect(x0, y0, cs, cs); g.globalAlpha = 1; }
-          else if (view === 'shape') { g.beginPath(); g.arc(x0 + cs / 2, y0 + cs / 2, cs * 0.34, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1; g.stroke(); }
+          else if (view === 'shape') { g.beginPath(); g.arc(x0 + cs / 2, y0 + cs / 2, cs * 0.34, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = k; g.stroke(); }
           else if (view === 'corner') {
             const cx = slot === 1 || slot === 2 ? x0 + cs : x0, cy = slot >= 2 ? y0 + cs : y0, leg = cs * 0.6;
             g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + (cx === x0 ? leg : -leg), cy); g.lineTo(cx, cy + (cy === y0 ? leg : -leg)); g.closePath(); g.fill();
@@ -315,7 +368,7 @@
           else g.fillRect(x0, y0, cs, cs);
         }
       });
-      if (cs >= 10) {
+      if (cs >= 10 && !this.o.bare) {
         g.strokeStyle = 'rgba(0,0,0,0.14)'; g.lineWidth = 1; g.beginPath();
         for (let x = 0; x <= w; x++) { g.moveTo(ox + x * cs + 0.5, oy); g.lineTo(ox + x * cs + 0.5, oy + h * cs); }
         for (let y = 0; y <= h; y++) { g.moveTo(ox, oy + y * cs + 0.5); g.lineTo(ox + w * cs, oy + y * cs + 0.5); }
@@ -325,13 +378,15 @@
       if (!st.done) (st.highlights || []).forEach(hl => {
         const layer = lvl.layers[hl.layer];
         if (!layer || this.view(layer) === 'hidden') return;
-        const x0 = ox + hl.x * cs + 1, y0 = oy + hl.y * cs + 1, lw = Math.max(2, Math.min(4, cs / 8));
-        g.lineWidth = lw + 2; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeRect(x0, y0, cs - 2, cs - 2);
-        g.lineWidth = lw; g.strokeStyle = hl.what === 'write' ? '#ff3df2' : '#ffffff'; g.strokeRect(x0, y0, cs - 2, cs - 2);
+        const x0 = ox + hl.x * cs + k, y0 = oy + hl.y * cs + k, lw = Math.max(2 * k, Math.min(4 * k, cs / 8));
+        g.lineWidth = lw + 2 * k; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeRect(x0, y0, cs - 2 * k, cs - 2 * k);
+        g.lineWidth = lw; g.strokeStyle = hl.what === 'write' ? '#ff3df2' : '#ffffff'; g.strokeRect(x0, y0, cs - 2 * k, cs - 2 * k);
       });
+      this.showTip();
       if (this.o.onDraw) this.o.onDraw(this);
     }
     drawGraph(g, cs, ox, oy, w) {
+      const k = this.geom.k;
       const gd = this.graphData(); if (!gd || !gd.nodes) return;
       const sx = new Array(gd.nodes).fill(0), sy = new Array(gd.nodes).fill(0), n = new Array(gd.nodes).fill(0), firstCell = [];
       gd.cells.forEach((id, i) => { if (id < 0) return; sx[id] += i % w; sy[id] += Math.floor(i / w); n[id]++; if (firstCell[id] === undefined) firstCell[id] = i; });
@@ -339,11 +394,11 @@
       const colLayer = this.o.graphColor && this.state.level.layers.find(l => l.name === this.o.graphColor);
       g.lineCap = 'round';
       [[8, 'rgba(0,0,0,0.6)'], [4, '#f5dd7e']].forEach(([lw, col]) => {
-        g.lineWidth = lw; g.strokeStyle = col; g.beginPath();
+        g.lineWidth = lw * k; g.strokeStyle = col; g.beginPath();
         gd.adj.forEach((nb, a) => nb.forEach(b => { if (b > a) { g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); } }));
         g.stroke();
       });
-      const R = Math.max(9, Math.min(22, cs * 0.75));
+      const R = Math.max(9 * k, Math.min(22 * k, cs * 0.75));
       for (let id = 0; id < gd.nodes; id++) {
         let fill = '#e3ece8';
         if (colLayer) {
@@ -351,7 +406,7 @@
           for (let i = 0; i < gd.cells.length; i++) if (gd.cells[i] === id && colLayer.cells[i].length) { fill = this.color(colLayer, colLayer.cells[i][0]); break; }
         }
         g.beginPath(); g.arc(px(id), py(id), R, 0, 7); g.fillStyle = fill; g.fill();
-        g.lineWidth = 3; g.strokeStyle = '#0b1512'; g.stroke();
+        g.lineWidth = 3 * k; g.strokeStyle = '#0b1512'; g.stroke();
       }
     }
     followCode() {
@@ -466,6 +521,28 @@
         views: { zones: 'hidden', rooms: 'inset', route: 'shape' } });
       return [a, b];
     },
+    // slide 3: the 3D stack (idea3d.js, a module, loaded on first show)
+    idea(el) {
+      const host = el.querySelector('.i3host'), ideas = [...el.querySelectorAll('.idea')];
+      // which of the three ideas each statement of demos/idea.lvs illustrates
+      const LIT = { 0: ['stack'], 1: ['stack'], 2: ['stack', 'rule'], 3: ['stack'], 4: ['graph', 'rule'] };
+      const proxy = { o: { autoplay: true }, w: null, queued: [],
+        call(f, ...a) { if (this.w) return this.w[f](...a); this.queued.push([f, a]); },
+        draw() { this.call('draw'); }, play() { this.call('play'); }, pause() { this.call('pause'); }, act(a) { this.call('act', a); } };
+      import('./idea3d.js').then(({ Idea3D }) => {
+        proxy.w = new Idea3D(host, {
+          file: 'idea.lvs', seed: 3, code: el.querySelector('pre'), codeRange: [[10, 28]],
+          pace: { 1: { dur: 1.4 }, 2: { dur: 0.05, fx: 0.5 }, 3: { batch: 10 }, 4: { dur: 2.2, writeAt: 1.15, graph: true } },
+          onStatement: i => ideas.forEach(d => d.classList.toggle('on', i < 0 || (LIT[i] || []).includes(d.dataset.k)))
+        }, { loadRuntime, demo, parseMeta, renderCode, hlLine, esc, cellText, placeTip, pixelScale });
+        proxy.w.ready.then(() => { proxy.queued.forEach(([f, a]) => f !== 'play' && proxy.w[f](...a)); if (!proxy.w.visible()) proxy.w.pause(); });
+      }).catch(e => { host.textContent = '3D view failed to load: ' + e.message; });
+      return [proxy];
+    },
+    question(el) {
+      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, speed: 3, hold: 10, autoplay: true, loop: true, compact: true, bare: true,
+        views: { mask: 'hidden' }, colors: { W: '#1f4a3e', R: '#f5dd7e', F: '#3fc46e', G: '#ffffff' } })];
+    },
     full(el) {
       return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike.lvs', seed: 42, speed: 5, hold: 10, skip: 2, code: el.querySelector('pre'), codeRange: seqRange('main') })];
     }
@@ -497,7 +574,8 @@
     history.replaceState(null, '', '#' + (cur + 1));
   }
   slides.forEach((s, k) => {
-    if (!s.querySelector('.footer') && k > 0) s.insertAdjacentHTML('beforeend', '<div class="footer"><span class="brand">LevelScript</span><span class="pg"></span></div>');
+    if (!s.querySelector('.footer') && k > 0) s.insertAdjacentHTML('beforeend', '<div class="footer"><span class="brand">LevelScript</span>' +
+      '<span class="right"><img src="../img/delft.svg" alt="TU Delft"><img src="../img/buas.svg" alt="BUas"><span class="pg"></span></span></div>');
   });
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -513,6 +591,7 @@
       case 'f': (widgets[cur] || []).forEach(x => x.act('finish')); break;
       case 'r': w && w.act('reseed'); break;
       case 'g': (widgets[cur] || []).forEach(x => { x.showGraph = !x.showGraph; x.draw(); }); break;
+      case 'v': if (slides[cur].dataset.setup === 'idea') w.act('view'); break;
       case 'h': notes.classList.toggle('show'); break;
       default: return;
     }

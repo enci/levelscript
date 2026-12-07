@@ -1,0 +1,28 @@
+// Slide 3: one stack of grids, a graph read out of it, and rules that read and write across both.
+tag geo { W, F, D }
+
+layers {
+    zones: grid of number
+    level: grid of geo
+    map:   graph of level(nodes=F, edges=D)
+}
+
+rule wall_between<rotation=90> {
+    zones[?a ?b] when (a != b) => level[* W]
+}
+
+rule connect<rotation=90> {
+    level[F W F]
+    map[?a * ?b]
+    when (!reachable(a, b))
+    =>
+    level[* D *]
+}
+
+sequence main {
+    resize(24, 16)
+    bsp(into=zones, min=4, max=8)
+    everywhere wall_between
+    everywhere { level[.] => level[F] }
+    grow connect
+}

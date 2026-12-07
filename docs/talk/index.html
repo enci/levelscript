@@ -6,6 +6,8 @@
   <title>LevelScript - talk</title>
   <link rel="icon" type="image/png" href="../img/levelscript.png">
   <link rel="stylesheet" href="talk.css">
+  <!-- three.js r170, vendored (vendor/three, MIT) so the deck runs offline; used by idea3d.js -->
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
 <div id="stage">
@@ -17,7 +19,8 @@
         <img src="../img/levelscript.svg" alt="" style="width:120px">
         <h1>LevelScript</h1>
         <p class="big" style="font-weight:500">Rewriting grids and graphs for procedural level design</p>
-        <p class="muted" style="margin-top:30px">Bojan Endrovski<br><span class="small">TU Delft · Breda University of Applied Sciences</span></p>
+        <p class="muted" style="margin-top:30px">Bojan Endrovski</p>
+        <div class="unis"><img src="../img/delft.svg" alt="TU Delft"><img src="../img/buas.svg" alt="Breda University of Applied Sciences"></div>
       </div>
       <div class="col grow"><div class="w grow"></div>
         <p class="small muted" style="text-align:right; margin-top:10px">Live: <code>samples/games/roguelike/roguelike.lvs</code>, running in this page</p>
@@ -44,15 +47,20 @@
   </section>
 
   <!-- 3 -->
-  <section class="slide">
-    <h2>The idea</h2>
-    <div class="cards" style="grid-template-columns: 1fr 1fr 1fr; margin-top:20px">
-      <div class="card"><h3>One stack of grids</h3><p>A level is a set of co-registered layers: geometry, zones, rooms, items. All share one size.</p></div>
-      <div class="card"><h3>Graphs are views</h3><p>A graph layer is extracted from a grid: regions become nodes, connector cells become edges. Never stored, never out of sync.</p></div>
-      <div class="card"><h3>Rules look like levels</h3><p>A rule is a pattern drawn as a grid, matched and rewritten. The same rules read and write grids and graphs.</p></div>
+  <section class="slide" data-setup="idea">
+    <h2>The idea <span class="k">· output = <code>f(seed, params)</code></span></h2>
+    <div class="row" style="gap:30px">
+      <div class="col" style="width:700px; gap:24px">
+        <div class="ideas">
+          <div class="idea" data-k="stack"><b>1</b><div><h3>One stack of grids</h3><p>Co-registered layers of one size: zones, geometry, items.</p></div></div>
+          <div class="idea" data-k="graph"><b>2</b><div><h3>Graphs are views</h3><p>Regions are nodes, doors are edges. Never out of sync.</p></div></div>
+          <div class="idea" data-k="rule"><b>3</b><div><h3>Rules look like levels</h3><p>Patterns drawn as grids, read and written across layers.</p></div></div>
+        </div>
+        <pre class="code" style="font-size:18px"></pre>
+      </div>
+      <div class="col grow"><div class="i3host grow"></div></div>
     </div>
-    <p class="big" style="margin-top:80px">output = <code style="font-size:0.9em; color:var(--ls-yellow)">f(seed, params)</code><span class="muted" style="font-weight:400">, the same on every platform</span></p>
-    <aside class="notes">Three ideas. The rest of the talk shows each of them running.</aside>
+    <aside class="notes">Three ideas, one picture. Bottom: zones, a number grid written by bsp. Middle: level. Top: map, the graph read out of level: F regions are nodes, D cells are edges. wall_between reads zones and writes level (beams up the stack). connect reads level and the graph: the white beams go up to the two nodes it bound, ?a and ?b; it only fires when they are not yet reachable. Once it writes the door, the graph is re-extracted and the new edge appears. Drag to orbit, 'v' resets the view, space pauses, '.' steps, 'r' reseeds.</aside>
   </section>
 
   <!-- 4 -->
@@ -221,15 +229,19 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
   </section>
 
   <!-- 14 -->
-  <section class="slide">
-    <div class="col grow center" style="gap:50px; text-align:center">
-      <h1 style="font-size:150px">Questions?</h1>
-      <div style="font-size:36px; line-height:1.8">
+  <section class="slide" data-setup="question">
+    <div class="row" style="align-items:center; gap:70px">
+      <div class="col grow" style="gap:60px; align-items:flex-end; text-align:right">
+        <h1 style="font-size:150px">Questions</h1>
+        <div style="font-size:34px; line-height:1.8">
         <div><span class="muted">code</span> &nbsp;<a href="https://github.com/enci/levelscript" class="mono">github.com/enci/levelscript</a></div>
         <div><span class="muted">lab</span> &nbsp;<a class="mono" href="https://enci.github.io/levelscript/lab.html">enci.github.io/levelscript/lab.html</a></div>
+        </div>
+        <div class="unis" style="align-items:center"><img src="../img/levelscript.svg" alt="" style="height:90px; opacity:0.85"><img src="../img/delft.svg" alt="TU Delft"><img src="../img/buas.svg" alt="Breda University of Applied Sciences"></div>
       </div>
-      <img src="../img/levelscript.svg" alt="" style="width:90px; opacity:0.85">
+      <div class="col" style="width:640px; height:880px"><div class="w grow"></div></div>
     </div>
+    <aside class="notes">The question mark is generated too: one rule stamps a 5x7 glyph into a mask, upscale blows it up, a rim rule seals the edge and a drunkard's walk carves the inside. demos/question.lvs.</aside>
   </section>
 
   <div id="progress"></div>
