@@ -1,0 +1,10 @@
+tag mark { site }
+layers {
+    marks: grid of mark
+    zones: grid of number
+}
+sequence main {
+    resize(32, 24)
+    scatter(9) { marks[.] => marks[site] }
+    voronoi(sites=site, into=zones)
+}

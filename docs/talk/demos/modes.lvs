@@ -1,0 +1,8 @@
+tag geo { floor }
+layers { level: grid of geo }
+rule spread<rotation=all> { level[floor .] => level[* floor] }
+sequence main {
+    resize(20, 12)
+    scatter(3) { level[.] => level[floor] }
+    {{MODE}} spread
+}

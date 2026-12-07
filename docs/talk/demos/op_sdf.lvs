@@ -1,0 +1,16 @@
+tag geo { rock, open }
+layers {
+    elevation:  grid of number
+    level:   grid of geo
+    outside: grid of number
+    inside:  grid of number
+    sdf:     grid of number
+}
+sequence main {
+    resize(32, 24)
+    noise(into=elevation, lo=0, hi=99, scale=12, octaves=2)
+    everywhere { level[.] => level[(if(elevation < 40, rock, open))] }
+    distance(from=rock, into=outside)   // 0 on rock, grows into the open
+    distance(from=open, into=inside)    // 0 in the open, grows into rock
+    everywhere { sdf[.] => sdf[(outside - inside)] }
+}

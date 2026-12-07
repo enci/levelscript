@@ -309,6 +309,35 @@ std::string run_finish(int id) {
     return state_json(s, s.r.snapshot());
 }
 
+// The graph layer `name` as extracted from the run's current state:
+// {"nodes":N,"cells":[node id per cell, -1 where none],"size":[...],"adj":[[...]]}.
+// "{}" for an unknown session; an unknown graph name reads as no nodes.
+std::string run_graph(int id, std::string const& name) {
+    auto it = g_sessions.find(id);
+    if (it == g_sessions.end()) return "{}";
+    ls::level lvl = it->second.r.snapshot();
+    ls::graph g = lvl.graph(name);
+    int n = g.node_count();
+    std::string o = "{\"nodes\":" + std::to_string(n) + ",\"cells\":[";
+    for (int y = 0; y < lvl.height(); ++y)
+        for (int x = 0; x < lvl.width(); ++x) {
+            if (x || y) o += ",";
+            o += std::to_string(g.node_at(x, y));
+        }
+    o += "],\"size\":[";
+    for (int i = 0; i < n; ++i) { if (i) o += ","; o += std::to_string(g.node_size(i)); }
+    o += "],\"adj\":[";
+    for (int i = 0; i < n; ++i) {
+        if (i) o += ",";
+        o += "[";
+        auto nb = g.neighbors(i);
+        for (size_t k = 0; k < nb.size(); ++k) { if (k) o += ","; o += std::to_string(nb[k]); }
+        o += "]";
+    }
+    o += "]}";
+    return o;
+}
+
 void run_end(int id) {
     g_sessions.erase(id);
 }
@@ -325,4 +354,5 @@ EMSCRIPTEN_BINDINGS(ls_module) {
     function("run_next_statement", &run_next_statement);
     function("run_finish", &run_finish);
     function("run_end", &run_end);
+    function("run_graph", &run_graph);
 }

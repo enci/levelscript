@@ -1,0 +1,12 @@
+tag geo { rock, open }
+layers {
+    elevation: grid of number
+    level:  grid of geo
+    dist:   grid of number
+}
+sequence main {
+    resize(32, 24)
+    noise(into=elevation, lo=0, hi=99, scale=12, octaves=2)
+    everywhere { level[.] => level[(if(elevation < 40, rock, open))] }
+    distance(from=rock, into=dist, connectivity=8)
+}

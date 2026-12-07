@@ -1,0 +1,26 @@
+tag geo { W, F, D }
+
+layers {
+    zones: grid of number   // @view=border
+    level: grid of geo
+}
+
+rule wall_between<rotation=90> {
+    zones[?a ?b] when (a != b) => level[* W]
+}
+
+rule door<rotation=90> {
+    level[* W *, F W F, * W *]
+    zones[*  * *, ?a * ?b, *  * *]
+    when (a != b)
+    =>
+    level[* * *, * D *, * * *]
+}
+
+sequence main {
+    resize(32, 20)
+    bsp(into=zones, min=4, max=10)
+    everywhere wall_between
+    everywhere { level[.] => level[F] }
+    scatter(14) door
+}

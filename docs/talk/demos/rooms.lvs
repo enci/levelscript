@@ -1,0 +1,67 @@
+tag geo  { W, F, D }
+tag room { start, exit, boss, reward }
+tag mark { crit }
+
+layers {
+    zones: grid of number
+    level: grid of geo
+    rooms: grid of room
+    route: grid of mark
+    map:   graph of level(nodes=F, edges=D)
+}
+
+rule wall_between<rotation=90> {
+    zones[?a ?b] when (a != b) => level[* W]
+}
+
+// a door between two rooms that are not yet connected
+rule connect<rotation=90> {
+    level[F W F]
+    map[?a * ?b]
+    when (!reachable(a, b))
+    =>
+    level[* D *]
+}
+
+rule add_start { map { ?n } when (n.degree == 1) => n.rooms = start }
+
+rule add_exit {
+    map { ?n }
+    when (n.degree == 1 && farthest(n, rooms[start]))
+    =>
+    n.rooms = exit
+}
+
+rule add_boss {
+    map { ?e -- ?b }
+    when (e.rooms is exit && b.rooms is .)
+    =>
+    b.rooms = boss
+}
+
+rule add_reward {
+    map { ?n } when (n.degree == 1 && n.rooms is .) => n.rooms = reward
+}
+
+sequence layout {
+    resize(32, 20)
+    bsp(into=zones, min=4, max=10)
+    everywhere wall_between
+    everywhere { level[.] => level[F] }
+    pad(1)
+    everywhere { level[.] => level[W] }
+    grow connect
+}
+
+sequence roles {
+    once add_start
+    once add_exit
+    once add_boss
+    everywhere add_reward
+}
+
+sequence main {
+    once layout
+    once roles
+    path(from=(rooms is start), to=(rooms is exit), over=map, into=route, write=crit)
+}

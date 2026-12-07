@@ -1,0 +1,25 @@
+tag algo { floor, head, wall }
+
+layers {
+    level: grid of algo
+}
+
+rule place_head {
+    level[. . ., . . ., . . .] => level[* * *, * head *, * * *]
+}
+
+rule walk<rotation=all> {
+    level[head * *] => level[floor head *]
+}
+
+rule wall_side<rotation=all> {
+    level[floor .] => level[* wall]
+}
+
+sequence main {
+    resize(32, 20)
+    once place_head
+    grow(150) walk
+    everywhere { level[head] => level[floor] }
+    everywhere wall_side
+}
