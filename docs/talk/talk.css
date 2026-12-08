@@ -118,7 +118,7 @@ pre.code .ln.dim { opacity: 0.35; }
 .slide .diag-row { font: inherit; text-align: left; color: var(--text); padding: 8px 12px; }
 .slide .diag-row.ok { border-left-color: var(--ls-green); color: var(--muted); }
 
-/* slide 4: each part of the program in one bubble of its colour */
+/* slide 6: each part of the program in one bubble of its colour */
 pre.code .part { display: block; margin: 0 -14px; padding: 2px 12px; border-radius: 12px;
   border: 2px solid var(--part); background: color-mix(in srgb, var(--part) 9%, transparent); }
 .part-tags   { --part: #ffb286; }
@@ -175,8 +175,14 @@ aside.notes { display: none; }
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 16px; cursor: pointer; vertical-align: middle;
 }
 
-/* ---------- slide 3: the idea, in 3D ---------- */
+/* a slide title with its controls at the right end, e.g. slide 3's regenerate */
+.titlebar { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
+.titlebar h2 { margin-bottom: 0; }
+.titlebar button.reseedall { margin-left: 0; flex: none; }
+
+/* ---------- slide 4: the idea, in 3D ---------- */
 h2 .k code { font-size: 0.85em; color: var(--ls-yellow); }
+.lead { font-size: 30px; line-height: 1.35; font-weight: 500; }
 .ideas { display: flex; flex-direction: column; gap: 18px; }
 .idea { display: flex; gap: 20px; align-items: flex-start; opacity: 0.45; transition: opacity 300ms; }
 .idea.on { opacity: 1; }

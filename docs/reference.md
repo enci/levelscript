@@ -94,14 +94,21 @@ See also: symmetry, pad
 
 ## pad
 
-Add an empty border N cells wide around every layer.
+Add an empty border around every layer: N cells on every side, or a margin per side.
 
-The size grows by 2N in each direction and the content moves to (N, N). Handy for framing a generated region, or to make room for a wall around it. To remove margins, use `resize` or `trim`.
+- `pad(n)` - the same margin on all four sides. The size grows by 2N in each direction and the content moves to (N, N).
+- `pad(top, right, bottom, left)` - one margin per side, clockwise from the top as in CSS. The content moves to (left, top).
+
+Each margin is any number expression; one below 0 counts as 0. Give one margin or all four, never two or three. Handy for framing a generated region, making room for a wall around it, or leaving space on one side only. To remove margins, use `resize` or `trim`.
 
 ```ls
 trim()
 pad(1)
 everywhere wall_border
+```
+
+```ls
+pad(0, 0, 3, 0)    // three empty rows below, for a floor
 ```
 
 See also: trim, resize

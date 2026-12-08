@@ -1,4 +1,4 @@
-// Slide 3: one stack of grids, a graph read out of it, and rules that read and write across both.
+// Slide 4: one stack of grids, a graph read out of it, and rules that read and write across both.
 tag geo { W, F, D }
 
 layers {

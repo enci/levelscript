@@ -1,6 +1,6 @@
 # LevelScript
 
-**Status**: Draft 0.20.0
+**Status**: Draft 0.21.0
 **File extension**: `.lvs`
 **CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to `main` and `--seed` to the root file's `@seed` directive, both tool conventions; section 6, Appendix B)
 **Embedding**: namespace `ls::` (see Appendix A)
@@ -1246,6 +1246,7 @@ Every argument is written as an expression (section 6 grammar), and parentheses 
 | `trim` | *(none)* | crop all layers to the content bounding box (section 6.3) |
 | `mirror` | `axis:enum{horizontal,vertical}` (positional) | fold one half onto the other, all layers (section 6.4) |
 | `pad` | `n:int` (positional) | uniform empty border of N on all sides (section 6.5) |
+| `pad` | `top:int`, `right:int`, `bottom:int`, `left:int` (positional) | empty border with one margin per side (section 6.5) |
 | `path` | `from:pred`, `to:pred`, `into:grid`, `write:value`, `over:graph?`, `passable:pred?`, `connectivity:int?=4`, `cost:expr?=1` (**all named**) | write a shortest route between predicates into a grid, over the grid's cells or a graph's nodes (section 6.6) |
 | `bsp` | `into:grid`, `min:int`, `max:int?`, `split:int?=50` (**all named**) | split the grid into rectangular leaves, writing leaf ids into a number grid (section 6.11) |
 | `voronoi` | `sites:pred`, `into:grid`, `within:pred?`, `metric:enum{euclidean,manhattan,chebyshev}?=euclidean`, `cost:expr?` (**all named**) | partition the cells by nearest site, writing zone ids into a number grid (section 6.12) |
@@ -1311,11 +1312,15 @@ Folds the grid across its centre axis, copying the origin-side half onto the far
 
 The origin-side half (left / top) is the source and is never modified; the far half is overwritten with the reflection. Operating per (grid, cell) across all layers keeps co-registered layers aligned. `mirror` takes one axis; there is no `mirror(both)` (compose horizontal then vertical for quadrant symmetry) and no per-axis value (asymmetric/partial mirroring is out of scope - keep the grid small instead). `mirror` is the statement-level counterpart of the `symmetry` rule attribute (section 5.6.1) and reuses its axis vocabulary.
 
-### 6.5 `pad(N)`
+### 6.5 `pad(N)`, `pad(TOP, RIGHT, BOTTOM, LEFT)`
 
-Adds `N` empty rows/columns on **all four sides**, across all layers, shifting existing content by (N, N). New size = (W + 2N, H + 2N); added cells are empty. `N` is a statement-scope expression (section 6.0); a margin below 0 is treated as 0, adding nothing, with a runtime warning (section 7.4).
+`pad(N)` adds `N` empty rows/columns on **all four sides**, across all layers, shifting existing content by (N, N). New size = (W + 2N, H + 2N); added cells are empty.
 
-`pad` is the only geometric operation not top-left anchored - a uniform border necessarily moves content off the origin, which is its purpose (framing a generated region, spacing a mirrored arena). To *remove* margins, use `resize` (top-left crop) or `trim` (content crop); `pad` only adds. Uniform-only is deliberate: per-side margins would reserve `left`/`right`/`top`/`bottom`, prime identifier names in generators. If non-square margins are ever needed, `pad(horizontal=N, vertical=M)` reusing the existing axis vocabulary is the keyword-free extension point.
+`pad(TOP, RIGHT, BOTTOM, LEFT)` gives each side its own margin, in CSS order (clockwise from the top). Content shifts by (LEFT, TOP); new size = (W + LEFT + RIGHT, H + TOP + BOTTOM). `pad(N)` is `pad(N, N, N, N)`.
+
+`pad` takes exactly one argument or four; two or three is an error. The four sides may also be named (`pad(top=1, right=0, bottom=2, left=0)`), but all four must be given: a single named side is an error, so `pad(top=1)` never reads as a uniform border. Each margin is a statement-scope expression (section 6.0); a margin below 0 is treated as 0, adding nothing on that side, with a runtime warning (section 7.4).
+
+`pad` is the only geometric operation not top-left anchored - a top or left margin necessarily moves content off the origin, which is its purpose (framing a generated region, spacing a mirrored arena). To *remove* margins, use `resize` (top-left crop) or `trim` (content crop); `pad` only adds. The side names are parameter names, not keywords: like every operation parameter they mean something only before `=` inside `pad(...)`, so `left`, `top` and the rest stay free as tag values, grids, and params.
 
 ### 6.6 `path(...)`
 
@@ -2179,7 +2184,7 @@ The same key twice on one target is a warning, and the last one applies. `@expec
 | `@seed` | the file | `INTEGER`, 64-bit unsigned | default invocation seed (B.3) |
 | `@name` | a `tag_value` | `IDENT` | display name (B.4) |
 | `@color` | a `tag_value` | `'#' HEXDIGIT{6}` | default colour (B.9) |
-| `@speed` | a `statement` | `'-'? INTEGER` | steps per frame while playing, or frames per step (B.5) |
+| `@speed` | a `statement` | `'-'? INTEGER` | steps per frame of the playback clock, or frames per step (B.5) |
 | `@hold` | a `statement` | `INTEGER` | frames its result stays on screen while playing (B.6) |
 | `@view` | a grid `layer_entry` | `IDENT` | how the tools first draw the grid (B.8) |
 | `@tileset` | a grid `layer_entry` | `IDENT` | the tileset its `tiles` view draws from (B.8) |
@@ -2216,9 +2221,9 @@ tag algo {
 
 ### B.5 `@speed`
 
-`@speed` sets how fast the debugger animates a statement while it **plays**. The value is a count of steps per frame, where a step is one `step()` in `step_mode::application` (Appendix A); operations and atomic batches advance whole.
+`@speed` sets how fast the debugger animates a statement while it **plays**. The value is a count of steps per frame of the playback clock (B.6), not per rendered frame, so the pace does not depend on the display's refresh rate. A step is one `step()` in `step_mode::application` (Appendix A); operations and atomic batches advance whole.
 
-- **`@speed=N`, N ≥ 1:** N steps per rendered frame.
+- **`@speed=N`, N ≥ 1:** N steps per frame of the playback clock.
 - **`@speed=0`:** the statement completes within one frame, without animation.
 - **`@speed=-N`, N ≥ 1:** one step every N frames of the playback clock, the clock `@hold` counts in (B.6). This slows a statement below the default pace and scales with the playback speed. `@speed=-1` is a steady one step per frame of that clock, for example on a body statement of a sequence whose application sets a faster pace.
 - **No `@speed`:** the tool's default pacing.
@@ -2306,7 +2311,7 @@ Text needs room: where the cells are too small to read it, a tool leaves a `text
 
 Without `@view`, a `grid of number` is drawn as `ramp`; of the other grids, the first is drawn as `fill` and every other as `shape`. In a `grid of number` under `fill`, each value has a colour of its own, as a tag value does.
 
-`@tileset` names the tileset a `tiles` view draws from. A tileset is a tool setting, not part of the program: an image, a tile size, and the tile of each tag value, kept by the tool under a name. The program names it and never refers to a file. A grid may have a `@tileset` without `@view=tiles`, for the user to switch to.
+`@tileset` names the tileset a `tiles` view draws from. A tileset is a tool setting, not part of the program: an image, a tile size, and the tile of each tag value, kept by the tool under a name. The program names it and never refers to a file. A grid may have a `@tileset` without `@view=tiles`, for the user to switch to. A tileset's tiles may be larger than a cell, such as characters drawn over a sheet of terrain: such a tileset also gives the size of a cell in its image, and each tile is drawn at that scale, bottom-centred on its cell, over the cells above and beside it.
 
 It is a warning, and the grid is drawn as `fill`, when `ramp` is set on a tag grid, or `tiles` on a grid without `@tileset`. A tool that knows no tileset of the given name draws the grid as `fill` and says so; that is the tool's notice, not a directive warning, since each tool keeps its own tilesets.
 

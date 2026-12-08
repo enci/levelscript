@@ -724,3 +724,31 @@ nav .theme-toggle:hover { background: var(--nav-btn-hover); }
 .lab-tab-close:hover { color: #ef476f; background: var(--tint); }
 .lab-tab-new { flex: none; align-self: center; width: 1.7rem; height: 1.7rem; font-size: 0.85rem; }
 .lab-tab-new:hover { color: var(--hi); background: var(--tint); }
+
+/* lab: GitHub Gists (js/lab-gist.js, only when AUTH_WORKER is set) */
+#lab-note.ok { color: var(--muted); }
+#lab-note a { color: var(--accent); }
+.gist-group { position: relative; }
+.gist-public { display: inline-flex; align-items: center; gap: 0.25rem; font: 600 0.75rem var(--sans); color: var(--muted); cursor: pointer; }
+.gist-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 30;
+  width: min(22rem, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.35rem;
+  background: var(--bg-2);   /* --panel is see-through */
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+}
+.lab-bar .gist-panel .gist-item { display: flex; justify-content: space-between; gap: 0.8rem; text-align: left; background: transparent; border-color: transparent; }
+.lab-bar .gist-panel .gist-item:hover { background: var(--panel); }
+.gist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gist-meta { font: 0.72rem var(--mono); color: var(--muted); white-space: nowrap; }
+.gist-empty { margin: 0.4rem 0.5rem; font: 0.8rem var(--sans); color: var(--muted); }

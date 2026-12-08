@@ -1,4 +1,4 @@
-// Slide 3: demos/idea.lvs on the real runtime, drawn by the site's 3D view (../js/ls-3d.js): the
+// Slide 4: demos/idea.lvs on the real runtime, drawn by the site's 3D view (../js/ls-3d.js): the
 // grid stack and the graph read out of it. This file is only the slide's pacing and captions:
 // statement by statement, one application at a time, the `connect` rule shown read first (its
 // beams up to the nodes it bound, ?a and ?b, from state.bindings) and its door written a beat later,
@@ -62,7 +62,7 @@ export class Idea3D {
     this.id = this.mod.run_begin(this.src, this.o.file, this.seed, this.o.entry, undefined, undefined);
     if (this.id < 0) { this.fail(this.mod.run_last_error()); return; }
     this.errEl.classList.add('hide');
-    this.cur = null; this.wait = 0; this.reseedAt = 0;
+    this.cur = null; this.wait = 0; this.reseedAt = 0; this.apps = {};
     this.view.resetRun();
     this.state = JSON.parse(this.mod.run_state(this.id));
     // run up to the first statement that does something visible (resize)
@@ -94,14 +94,18 @@ export class Idea3D {
 
   application(st, p, now) {
     const graph = p.graph;
-    this.stack.show(st, { life: p.fx || 0.45, writeDelay: p.writeAt || 0,
+    // p.decay: each application of the statement plays faster than the last, down to p.min seconds,
+    // so the first ones can be explained and the rest don't drag
+    const n = this.apps[this.stmtIndex(st)] = (this.apps[this.stmtIndex(st)] || 0) + 1;
+    const f = p.decay && p.dur ? Math.max((p.min || 0) / p.dur, Math.pow(p.decay, n - 1)) : 1;
+    this.stack.show(st, { life: p.fx || 0.45, writeDelay: (p.writeAt || 0) * f,
       onWrite: added => { if (graph && this.bound2) this.bindEl.innerHTML += '<br><span class="tk-op">=&gt;</span> level[* <b style="color:#ff3df2">D</b> *] · map re-extracted, +' + added + ' edge'; } });
     // the nodes the rule bound, as the runtime reports them
     const b = this.stack.bound || [];
     this.bound2 = graph && b.length === 2;
     this.caption(st, this.bound2 ? '<span class="tk-var">?' + b[0].name + '</span> = room ' + b[0].node + ' · <span class="tk-var">?' + b[1].name + '</span> = room ' + b[1].node +
       ' · <span class="tk-fn">reachable</span>(' + b[0].name + ', ' + b[1].name + ') = <span class="tk-num">false</span>' : '');
-    this.cur = { end: now + (p.dur || 0) };
+    this.cur = { end: now + (p.dur || 0) * f };
   }
 
   caption(st, bind) {

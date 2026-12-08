@@ -192,7 +192,7 @@
   // The playback clock that @hold counts in: ticks per second.
   const PLAY_FPS = 30;
   // Plays a run: o.step() -> the next state (run_play_step), o.render(state), o.pace(state) and
-  // o.hold(state) from the view, o.done() at the end. Steps per frame accelerate so long runs still
+  // o.hold(state) from the view, o.done() at the end. Steps per tick accelerate so long runs still
   // finish in a few seconds, unless the statement's @speed sets the pace (0: all of it at once;
   // -N: one step every N ticks). A finished statement's @hold keeps its result for that many
   // ticks first; neither wait counts toward the speed-up.
@@ -202,28 +202,43 @@
       get playing() { return !!timer; },
       play(last) {
         if (timer) return;
-        let t0 = performance.now(), holdUntil = 0, cur = last;
+        // Steps are counted in ticks of the PLAY_FPS clock, not in rendered frames, so playback runs
+        // at the same pace on a 60 Hz projector and a 120 Hz laptop. budget: the steps owed so far.
+        let t0 = performance.now(), tPrev = t0, budget = 1, holdUntil = 0, cur = last;
         const frame = () => {
-          if (performance.now() < holdUntil) { timer = requestAnimationFrame(frame); return; }
+          const now = performance.now();
+          if (now < holdUntil) { tPrev = now; timer = requestAnimationFrame(frame); return; }
+          const dt = Math.min((now - tPrev) * PLAY_FPS / 1000, 4);   // capped, so a stalled tab doesn't burst
+          tPrev = now;
           let hold = 0;
           const pace = cur ? o.pace(cur) : undefined;
-          const perFrame = pace !== undefined ? (pace < 0 ? 1 : pace || Infinity)
-            : 1 + Math.floor(Math.pow(Math.max(0, performance.now() - t0) / 700, 2.2));
+          const perTick = pace !== undefined ? (pace < 0 ? 0 : pace || Infinity)
+            : 1 + Math.floor(Math.pow(Math.max(0, now - t0) / 700, 2.2));
+          let n;
+          if (pace < 0) n = 1;                   // one step, then the wait below
+          else if (perTick === Infinity) n = Infinity;
+          else { budget += perTick * dt; n = Math.floor(budget); budget -= n; }
+          if (n < 1) { timer = requestAnimationFrame(frame); return; }
           const at = JSON.stringify(cur && cur.stack), f0 = performance.now();
-          let state;
-          for (let i = 0; i < perFrame; i++) {
+          let state, i = 0;
+          for (; i < n; i++) {
             state = o.step();
             if (state.atStatementBegin && (hold = o.hold(state)) > 0) break;
             if (state.done || performance.now() - f0 > 50) break;   // keep the page live
             if (pace !== undefined && JSON.stringify(state.stack) !== at) break;   // a new statement may set its own pace
           }
+          if (i < n) budget = 0;   // stopped early: the rest isn't owed to the next statement
           cur = state;
           o.render(state);
           if (state.done) { timer = null; o.done && o.done(); return; }
           // the wait after this step: its statement's hold, then a slow @speed's ticks (a begin shows nothing new)
           const slow = state.atStatementBegin ? undefined : o.pace(state);
           const ticks = hold + (slow < 0 ? -slow : 0);
-          if (ticks > 0) { const ms = ticks * 1000 / PLAY_FPS; holdUntil = performance.now() + ms; t0 += ms; }
+          if (ticks > 0) {
+            // from the end of the last wait, if this frame is that wait's first, so waits don't drift by a frame each
+            const ms = ticks * 1000 / PLAY_FPS, tNow = performance.now();
+            holdUntil = (tNow - holdUntil < 1000 / PLAY_FPS ? holdUntil : tNow) + ms; t0 += ms;
+          }
           timer = requestAnimationFrame(frame);
         };
         timer = requestAnimationFrame(frame);
@@ -356,7 +371,7 @@
     }
     tiles(layer) {
       const t = tilesetFor(this.tilesets[layer.name]), img = t && sheetOf(t);
-      return img ? { img, w: t.tile_w, h: t.tile_h } : null;
+      return img ? { img, w: t.tile_w, h: t.tile_h, cell: t.cell || 0 } : null;
     }
     widenRanges(lvl) {
       lvl.layers.forEach(l => {
@@ -466,11 +481,15 @@
         // a negative value or one past the sheet draws nothing; fill until the image is in
         const ts = view === 'tiles' ? this.tiles(layer) : null;
         const perRow = ts ? Math.floor(ts.img.naturalWidth / ts.w) : 0, count = ts ? perRow * Math.floor(ts.img.naturalHeight / ts.h) : 0;
+        // a tile larger than the cell (the tileset's `cell`, in sheet pixels) keeps the sheet's
+        // scale, bottom-centred on its cell, over the cells above and beside it; clipped to the grid
+        const dw = ts && ts.cell ? cs * ts.w / ts.cell : cs, dh = ts && ts.cell ? cs * ts.h / ts.cell : cs;
         g.imageSmoothingEnabled = !ts;
+        if (ts && ts.cell) { g.save(); g.beginPath(); g.rect(ox, oy, w * cs, h * cs); g.clip(); }
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const cell = at(x, y); if (isEmpty(layer, cell)) continue;
           const x0 = ox + x * cs, y0 = oy + y * cs;
-          if (ts) { if (cell >= 0 && cell < count) g.drawImage(ts.img, (cell % perRow) * ts.w, Math.floor(cell / perRow) * ts.h, ts.w, ts.h, x0, y0, cs, cs); continue; }
+          if (ts) { if (cell >= 0 && cell < count) g.drawImage(ts.img, (cell % perRow) * ts.w, Math.floor(cell / perRow) * ts.h, ts.w, ts.h, x0 + (cs - dw) / 2, y0 + cs - dh, dw, dh); continue; }
           if (view === 'ramp' || view === 'diverge') { g.fillStyle = this.viewColor(layer, view, cell); g.fillRect(x0, y0, cs, cs); continue; }
           g.fillStyle = this.color(layer, cell);
           if (view === 'shape') drawShape(g, this.shape(layer, cell), x0 + cs / 2, y0 + cs / 2, r, k);
@@ -481,6 +500,7 @@
           else if (view === 'inset') { const p = Math.max(k, cs * 0.22); g.fillRect(x0 + p, y0 + p, cs - 2 * p, cs - 2 * p); }
           else g.fillRect(x0, y0, cs, cs);   // fill, and tiles whose image is not in
         }
+        if (ts && ts.cell) g.restore();
         g.imageSmoothingEnabled = true;
       });
       if (cs / k >= 8 && !this.o.bare) {

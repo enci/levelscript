@@ -1,0 +1,36 @@
+// Slide 5: a pattern looks like the level it matches. Rooms first, at once; then one
+// 3x3 rule, drawn as the corner it finds, lights every inner corner of every room.
+tag geo { W, F, D }
+tag deco { torch }
+
+layers {
+    zones: grid of number   // @view=hidden
+    level: grid of geo      // @view=fill
+    decor: grid of deco     // @view=shape
+}
+
+rule wall_between<rotation=90> {
+    zones[?a ?b] when (a != b) => level[* W]
+}
+
+rule corner<rotation=all> {
+    level[
+        W W W
+        W F F
+        W F F ]
+    =>
+    decor[
+        * * *
+        * torch *
+        * * * ]
+}
+
+sequence main {
+    resize(24, 14)
+    bsp(into=zones, min=4, max=8)
+    everywhere wall_between                 // @speed=0
+    everywhere { level[.] => level[F] }     // @speed=0
+    pad(1)
+    everywhere { level[.] => level[W] }     // @speed=0 @hold=20
+    everywhere corner                       // @speed=-4
+}

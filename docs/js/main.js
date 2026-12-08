@@ -535,6 +535,11 @@
   }
 
 
+  // GitHub Gists (optional, js/lab-gist.js): the OAuth app's client id (public) and the token
+  // exchange Worker in auth/. AUTH_WORKER empty: no Gist UI, and lab-gist.js is never loaded.
+  const GH_CLIENT_ID = 'Ov23li9w0TEHLbqagvBu';
+  const AUTH_WORKER = 'https://levelscript-auth.enci-err.workers.dev';
+
   // ---------- lab: one editor, a draft kept in localStorage, a searchable reference ----------
   // lab.html (under the site nav) and standalone_lab.html (for the paper) hold only their own
   // branding in <header class="lab-head"> and an empty <main id="lab">. Everything else is built
@@ -635,7 +640,7 @@
     }
     function make(name, d) {
       return { id: newId(), name: uniqueName(name), source: d.source, seed: Number.isInteger(d.seed) ? d.seed : 1,
-        params: d.params || {}, base: d.base || null, updated: Date.now() };
+        params: d.params || {}, base: d.base || null, updated: Date.now(), ...(d.gist ? { gist: d.gist } : {}) };
     }
     function fromSample(s) { return { source: s.source, seed: s.seed, params: {}, base: s.name }; }
     // untouched: still exactly the sample it came from
@@ -741,6 +746,7 @@
       plus.setAttribute('aria-label', 'New script');
       plus.innerHTML = '<i class="ph ph-plus"></i>';
       picker.appendChild(plus);
+      if (onLibChange) onLibChange();
       // keep the open tab in view when it changes (not on every save, so the page stays put)
       const cur = picker.querySelector('.lab-tab.on');
       if (cur && shownTab !== lib.current) {
@@ -749,7 +755,7 @@
           cur.offsetLeft + cur.offsetWidth + 40 - picker.clientWidth);
       }
     }
-    let shownTab = null;
+    let shownTab = null, onLibChange = null;
     fillPicker();
     picker.addEventListener('click', e => {
       if (e.target.closest('.lab-tab-new')) { document.getElementById('lab-new').click(); return; }
@@ -883,6 +889,19 @@
       savedIcon.classList.add('flash');
       savedIcon.lastChild.textContent = 'Saved';
     }, true);
+
+    // GitHub Gists: only on lab.html, the page the OAuth app sends people back to
+    if (AUTH_WORKER && here === 'lab.html') {
+      import('./lab-gist.js').then(m => m.init({
+        clientId: GH_CLIENT_ID, worker: AUTH_WORKER, esc,
+        bar: labHead.querySelector('.lab-bar'), note,
+        current: () => byId(lib.current),
+        find: fn => lib.scripts.find(fn) || null,
+        openId: open, add, flush, fileSeed,
+        setGist(id, gist) { change(l => { const y = l.scripts.find(z => z.id === id); if (y) y.gist = gist; }); },
+        onChange(fn) { onLibChange = fn; }
+      })).catch(err => { console.error(err); say('GitHub Gists are unavailable: ' + (err.message || err)); });
+    }
 
     // reference
     const refRoot = document.getElementById('reference');

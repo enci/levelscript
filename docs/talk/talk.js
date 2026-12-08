@@ -277,7 +277,7 @@
         pace: st => this.view.paceOf(st), hold: st => this.view.holdOf(st),
         done: () => {
           this.pause();
-          if (this.o.loop) setTimeout(() => { if (this.visible() && this.state.done) this.act('dice'); }, 2500);
+          if (this.o.loop) setTimeout(() => { if (this.visible() && this.state.done) this.act('dice'); }, 5000);
         }
       });
       this.player.play(this.state);
@@ -312,7 +312,7 @@
     }
   }
 
-  // ---------- pattern pictures (slide 5) ----------
+  // ---------- pattern pictures (slide 7) ----------
   // cells: array of rows of tokens; colours by name
   // size: cell px; labels: write each cell's token in it
   function patternEl(rows, colors, size, labels) {
@@ -342,6 +342,18 @@
         autoplay: true, loop: true, declared: true,   // every layer on, in declaration order: the tiles (declared last) on top
         graph: 'map', graphColor: 'rooms', graphAlpha: 0.75 })];   // the room graph over the tiles, see-through
     },
+    // three games' generators, finished; regenerate gives each a new seed
+    motivation(el) {
+      const ws = [
+        new Live(el.querySelector('.wa'), { file: 'sample:games/spelunky.lvs', seed: 42, compact: true }),
+        new Live(el.querySelector('.wb'), { file: 'sample:games/nuclear.lvs', seed: 42, compact: true }),
+        new Live(el.querySelector('.wc'), { file: 'sample:games/isaac.lvs', seed: 1, compact: true, graph: 'map', graphColor: 'roles' })
+      ];
+      ws.forEach(w => w.ready.then(() => w.act('finish')));
+      el.querySelector('.reseedall').addEventListener('click', () =>
+        ws.forEach(w => { w.seed = Math.floor(Math.random() * 1e6); w.begin(); w.act('finish'); }));
+      return ws;
+    },
     problem(el) {
       const opts = { file: 'rooms.lvs', seed: 3, compact: true, views: { zones: 'hidden', route: 'hidden', rooms: 'hidden' } };
       const a = new Live(el.querySelector('.wa'), opts);
@@ -353,6 +365,11 @@
         [a, b].forEach(w => { w.seed = s; w.begin(); w.act('finish'); });
       });
       return [a, b];
+    },
+    // the corner rule beside the rooms it lights: the rooms built at once, then every match shown
+    pattern(el) {
+      return [new Live(el.querySelector('.w'), { file: 'pattern.lvs', seed: 3, skip: 6, autoplay: true, loop: true,
+        code: el.querySelector('pre'), codeRange: [[16, 26]], views: { zones: 'hidden' } })];
     },
     anatomy(el) {
       const w = new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 1, code: el.querySelector('pre'), editor: false });
@@ -371,7 +388,7 @@
       });
       return [w];
     },
-    // slide 5: the walk rule drawn as cells, and the four variants rotation=all compiles it to
+    // slide 7: the walk rule drawn as cells, and the four variants rotation=all compiles it to
     picture(el) {
       const lhs = [['head', '*', '*']], rhs = [['floor', 'head', '*']];
       const arrow = () => Object.assign(document.createElement('span'), { className: 'arrow', textContent: '⇒' });
@@ -403,7 +420,7 @@
       return [new Live(el.querySelector('.w'), { file: 'grids.lvs', seed: 3, skip: 2, code: el.querySelector('pre'),
         views: { zones: 'border' } })];
     },
-    // slide 10: doors placed with no graph query; the graph follows
+    // slide 12: doors placed with no graph query; the graph follows
     view(el) {
       return [new Live(el.querySelector('.w'), { file: 'view.lvs', seed: 3, skip: 4, graph: 'map',
         code: el.querySelector('pre'), codeRange: [[3, 7], [13, 14], [16, 22]], views: { zones: 'hidden' } })];
@@ -412,7 +429,7 @@
       return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, skip: 4, graph: 'map',
         code: el.querySelector('pre'), codeRange: [[17, 24], [46, 54]], views: { zones: 'hidden', rooms: 'hidden', route: 'hidden' } })];
     },
-    // slide 17: a typo, compiled for real; the error is the compiler's own text
+    // slide 19: a typo, compiled for real; the error is the compiler's own text
     typed(el) {
       // a typo, compiled for real as you type: the site's editor underlines it, the list under it is
       // the compiler's diagnostics (fix the typo and it clears)
@@ -465,7 +482,7 @@
         views: { zones: 'hidden', rooms: 'inset', route: 'shape' } });
       return [a, b];
     },
-    // slide 3: the 3D stack (idea3d.js, a module, loaded on first show)
+    // slide 4: the 3D stack (idea3d.js, a module, loaded on first show)
     idea(el) {
       const host = el.querySelector('.i3host'), ideas = [...el.querySelectorAll('.idea')];
       // which of the three ideas each statement of demos/idea.lvs illustrates
@@ -476,12 +493,16 @@
       import('./idea3d.js').then(({ Idea3D }) => {
         proxy.w = new Idea3D(host, {
           file: 'idea.lvs', seed: 3, code: el.querySelector('pre'), codeRange: [[10, 28]],
-          pace: { 1: { dur: 1.4 }, 2: { dur: 0.05, fx: 0.5 }, 3: { batch: 10 }, 4: { dur: 2.2, writeAt: 1.15, graph: true } },
+          pace: { 1: { dur: 1.4 }, 2: { dur: 0.05, fx: 0.5 }, 3: { batch: 10 }, 4: { dur: 2.2, writeAt: 1.15, graph: true, decay: 0.75, min: 0.5 } },
           onStatement: i => ideas.forEach(d => d.classList.toggle('on', i < 0 || (LIT[i] || []).includes(d.dataset.k)))
         }, { loadRuntime, demo, parseMeta, codeEditor, hlLine });
         proxy.w.ready.then(() => { proxy.queued.forEach(([f, a]) => f !== 'play' && proxy.w[f](...a)); if (!proxy.w.visible()) proxy.w.pause(); });
       }).catch(e => { host.textContent = '3D view failed to load: ' + e.message; });
       return [proxy];
+    },
+    // a QR code to the lab: the code is in a hidden grid; the ink fills in, then the paper
+    evaluation(el) {
+      return [new Live(el.querySelector('.w'), { file: 'qr.lvs', seed: 1, skip: 3, autoplay: true, compact: true })];
     },
     question(el) {
       // the full widget, its tiles drawn with the site's Platformer tileset, the program beside it

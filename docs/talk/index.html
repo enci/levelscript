@@ -32,8 +32,31 @@
   </section>
 
   <!-- 2 -->
+  <section class="slide" data-setup="motivation">
+    <div class="titlebar"><h2>Iconic generators are simple algorithms, combined</h2>
+      <button class="reseedall" title="A new seed for all three (r)"><i class="ph ph-dice-five"></i> regenerate</button></div>
+    <div class="row" style="gap:40px">
+      <div class="col grow"><div class="wa grow"></div>
+        <h3 style="margin-top:22px">Spelunky</h3>
+        <p class="small muted">A random walk across a 4&times;4 grid of rooms sets the path; each room is filled from a template.</p>
+      </div>
+      <div class="col grow"><div class="wb grow"></div>
+        <h3 style="margin-top:22px">Nuclear Throne</h3>
+        <p class="small muted">A random walker carves the floor; walls grow around it; where a walk ends, a reward or an enemy.</p>
+      </div>
+      <div class="col grow"><div class="wc grow"></div>
+        <h3 style="margin-top:22px">The Binding of Isaac</h3>
+        <p class="small muted">Rooms spread from the start without closing loops; the dead ends become the boss, treasure and shop.</p>
+      </div>
+    </div>
+    <p style="margin-top:30px">Random walks, templates, flood fills, partitions: each is a few lines. The design is in how they are combined.</p>
+    <aside class="notes">All three are LevelScript programs, running live here, written after each game's well-known generator. None of the parts is clever on its own: a walk, a template, a spread with one neighbour check. What makes each game's levels recognisable is the combination, and the combination crosses grids (where things are) and graphs (how they connect). That is the next slide.</aside>
+  </section>
+
+  <!-- 3 -->
   <section class="slide" data-setup="problem">
-    <h2>A game level can be two things at once</h2>
+    <div class="titlebar"><h2>A game level can be two things at once</h2>
+      <button class="reseedall" title="A new seed for both views (r)"><i class="ph ph-dice-five"></i> regenerate</button></div>
     <div class="row">
       <div class="col grow"><div class="wa grow"></div>
         <h3 style="margin-top:22px"><i class="ph ph-grid-nine ficon"></i> A grid: <span class="muted" style="font-weight:400">where is what, what does it look like?</span></h3>
@@ -44,28 +67,44 @@
         <p class="small muted">Rooms and connections: <b class="tw start">start</b>, <b class="tw exit">exit</b>, <b class="tw boss">boss</b>, <b class="tw reward">rewards</b>, the critical path. Graph grammars, mission graphs.</p>
       </div>
     </div>
-    <p style="margin-top:34px">Most tools and methods pick one and build upon it. A handful allow a step that converts from one to the other, with the author (designer) being tasked with keeping the two in sync. <button class="reseedall" title="A new seed for both views (r)"><i class="ph ph-dice-five"></i> regenerate</button></p>
+    <p style="margin-top:34px">Most tools and methods pick one and build upon it. A handful allow a step that converts from one to the other, with the author (designer) being tasked with keeping the two in sync.</p>
     <aside class="notes">Same level on both sides. Left the tile grid, right the room graph read out of it. Generators usually generate one and translate to the other in a separate step.</aside>
   </section>
 
-  <!-- 3 -->
+  <!-- 4 -->
   <section class="slide" data-setup="idea">
-    <h2>The idea <span class="k">· output = <code>f(seed, params)</code></span></h2>
+    <h2>The idea <span class="k">· grids and graphs under one roof</span></h2>
     <div class="row" style="gap:30px">
       <div class="col" style="width:700px; gap:24px">
+        <p class="lead">LevelScript is a language for level generation, embedded in your game.</p>
         <div class="ideas">
-          <div class="idea" data-k="stack"><b>1</b><div><h3>One stack of grids</h3><p>Co-registered layers of one size: zones, geometry, items.</p></div></div>
-          <div class="idea" data-k="graph"><b>2</b><div><h3>Graphs are views</h3><p>Regions are nodes, doors are edges. Never out of sync.</p></div></div>
-          <div class="idea" data-k="rule"><b>3</b><div><h3>Rules look like levels</h3><p>Patterns drawn as grids, read and written across layers.</p></div></div>
+          <div class="idea" data-k="stack"><b><i class="ph ph-stack"></i></b><div><h3>One stack of grids</h3><p>Interconnected layers with shared dimensions: zones, geometry, items.</p></div></div>
+          <div class="idea" data-k="graph"><b><i class="ph ph-graph"></i></b><div><h3>Graphs are derived, not stored</h3><p>Regions are nodes, connected by edges. Modify the grid and topology changes as well.</p></div></div>
+          <div class="idea" data-k="rule"><b><i class="ph ph-code"></i></b><div><h3>One syntax, one model</h3><p>LevelScript rules can query and transform any grids and graphs.</p></div></div>
         </div>
         <pre class="code" style="font-size:18px"></pre>
       </div>
       <div class="col grow"><div class="i3host grow"></div></div>
     </div>
-    <aside class="notes">Three ideas, one picture. Bottom: zones, a number grid written by bsp. Middle: level. Top: map, the graph read out of level: F regions are nodes, D cells are edges. wall_between reads zones and writes level (beams up the stack). connect reads level and the graph: the white beams go up to the two nodes it bound, ?a and ?b; it only fires when they are not yet reachable. Once it writes the door, the graph is re-extracted and the new edge appears. Drag to orbit, 'v' resets the view, space pauses, '.' steps, 'r' reseeds.</aside>
+    <aside class="notes">The answer to the previous slide: nobody keeps the two in sync, because the graph is never stored. One picture. Bottom: zones, a number grid written by bsp. Middle: level. Top: map, the graph read out of level: F regions are nodes, D cells are edges. wall_between reads zones and writes level (beams up the stack). connect reads level and the graph: the white beams go up to the two nodes it bound, ?a and ?b; it only fires when they are not yet reachable. Once it writes the door, the graph is re-extracted and the new edge appears. Drag to orbit, 'v' resets the view, space pauses, '.' steps, 'r' reseeds.</aside>
   </section>
 
-  <!-- 4 -->
+  <!-- 5 -->
+  <section class="slide" data-setup="pattern">
+    <h2>Patterns look like the levels they match</h2>
+    <div class="row" style="gap:50px">
+      <div class="col" style="width:640px; gap:28px">
+        <pre class="code" style="font-size:30px"></pre>
+        <p>One 3&times;3 rule, drawn as the corner it finds. <code>rotation=all</code> turns it, so it finds all four corners of every room.</p>
+      </div>
+      <div class="col grow"><div class="w grow"></div>
+        <div class="keylegend"><span><b style="border-color:var(--match)"></b>matched</span><span><b style="border-color:var(--write)"></b>written</span><span class="mono">everywhere corner</span></div>
+      </div>
+    </div>
+    <aside class="notes">Read the pattern in the code: walls along the top and left, floor inside. That is what a room's top-left corner looks like, and that is where it matches on the map: white box the match, magenta the torch it writes. No coordinates, no neighbour arithmetic.</aside>
+  </section>
+
+  <!-- 6 -->
   <section class="slide" data-setup="anatomy">
     <h2>Anatomy of a LevelScript program</h2>
     <div class="row">
@@ -84,9 +123,9 @@
     <aside class="notes">Tags compile to bitmasks; a cell may hold a union. Layers have no size: resize sets it at run time. A rule: left of => the match, right the write; * matches anything and on the right preserves. rotation=all gives the four turns for free. The sequence is a flat list of statements: an operation, or a mode applied to a rule. Press space to play: the highlighted line is the running statement.</aside>
   </section>
 
-  <!-- 5 -->
+  <!-- 7 -->
   <section class="slide" data-setup="picture">
-    <h2>A rule is a picture <span class="k">· match ⇒ write</span></h2>
+    <h2>Pattern syntax <span class="k">· match ⇒ write</span></h2>
     <pre class="code" style="align-self:flex-start; font-size:32px; padding:22px 34px"><span class="tk-kw">rule</span> walk&lt;rotation=all&gt; { level<span class="tk-op">[</span>head * *<span class="tk-op">]</span> <span class="tk-op">=&gt;</span> level<span class="tk-op">[</span>floor head *<span class="tk-op">]</span> }</pre>
     <div class="row" style="gap:80px; margin-top:44px">
       <div class="col" style="gap:30px">
@@ -109,7 +148,7 @@
     <aside class="notes">The pattern is drawn the way the level looks. head moves one step: the cell behind it becomes floor. The * cells match anything and are left alone, so they are in neither footprint. rotation=all is the four turns; symmetry gives mirrors too.</aside>
   </section>
 
-  <!-- 6 -->
+  <!-- 8 -->
   <section class="slide" data-setup="apply">
     <h2>One rule application</h2>
     <div class="row">
@@ -129,7 +168,7 @@
     <aside class="notes">Step with '.' to show single applications: white = read footprint, magenta = write footprint. The * cells are in neither footprint, so they show no box. Candidates are collected in row-major order and picked with the pinned draw, which is what makes a seed name one level.</aside>
   </section>
 
-  <!-- 7 -->
+  <!-- 9 -->
   <section class="slide" data-setup="modes">
     <h2>Step modes <span class="k">· every application sees the last</span></h2>
     <pre class="code" style="align-self:flex-start; margin-bottom:34px">rule spread&lt;rotation=all&gt; { level[floor .] =&gt; level[* floor] }</pre>
@@ -141,7 +180,7 @@
     <aside class="notes">Same seed, same three seeds of floor in both panels. once adds one cell. grow re-matches after every step, so the blob wanders like a random walk: each step sees the one before.</aside>
   </section>
 
-  <!-- 8 -->
+  <!-- 10 -->
   <section class="slide" data-setup="modes">
     <h2>Batch modes <span class="k">· every application sees the same snapshot</span></h2>
     <pre class="code" style="align-self:flex-start; margin-bottom:34px">rule spread&lt;rotation=all&gt; { level[floor .] =&gt; level[* floor] }</pre>
@@ -154,7 +193,7 @@
     <aside class="notes">everywhere grows exactly one ring: every candidate saw the grid as the statement started. settle(3) is three such sweeps (without a count it sweeps until nothing changes). scatter picks up to N from the same batch.</aside>
   </section>
 
-  <!-- 9 -->
+  <!-- 11 -->
   <section class="slide" data-setup="grids">
     <h2>Across grids <span class="k">· read one layer, write another</span></h2>
     <div class="row">
@@ -167,7 +206,7 @@
     <aside class="notes">bsp writes zone ids into a number grid (outlined). wall_between reads zones and writes level. The door rule reads both layers at once: a wall with floor on two sides that lie in different zones.</aside>
   </section>
 
-  <!-- 10 -->
+  <!-- 12 -->
   <section class="slide" data-setup="view">
     <h2>A graph is a view <span class="k">· read out of a grid, never stored</span></h2>
     <div class="row">
@@ -183,7 +222,7 @@
     <aside class="notes">The graph layer is declared like a grid, of a grid. Play: scatter(18) door places doors with no graph query at all. Edges appear as soon as a door touches two rooms. Some rooms stay unreachable, some pairs get two routes. 'g' toggles the overlay.</aside>
   </section>
 
-  <!-- 11 -->
+  <!-- 13 -->
   <section class="slide" data-setup="graph">
     <h2>Grid rules ask graph questions</h2>
     <div class="row">
@@ -195,7 +234,7 @@
     <aside class="notes">Same layout as the previous slide, one guard added. Every step re-extracts, so the rule stops once everything is connected: no cycles, no isolated rooms. 'g' toggles the overlay.</aside>
   </section>
 
-  <!-- 12 -->
+  <!-- 14 -->
   <section class="slide" data-setup="graphrules">
     <h2>Graph rules write back into grids</h2>
     <div class="row">
@@ -207,7 +246,7 @@
     <aside class="notes">Start at a dead end; exit at the dead end farthest from it; boss next to the exit; every other dead end a reward. Node attributes (degree, size) and graph functions (farthest, reachable, distance) in the when guard; the write paints the node's region in the rooms grid.</aside>
   </section>
 
-  <!-- 13 -->
+  <!-- 15 -->
   <section class="slide" data-setup="ops">
     <h2>Operations: partitions <span class="k">· number grids of regions</span></h2>
     <div class="row" style="gap:60px">
@@ -220,7 +259,7 @@
     <aside class="notes">Each panel is its own small program on the same seed. The sites of voronoi are themselves placed by a rule: scatter(9) on a marks grid.</aside>
   </section>
 
-  <!-- 14 -->
+  <!-- 16 -->
   <section class="slide" data-setup="ops">
     <h2>Operations: fields <span class="k">· numbers rules can read</span></h2>
     <div class="row" style="gap:44px; flex:0 0 470px">
@@ -240,7 +279,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">The SDF is two calls to distance and one rule; a signed form of distance is on the list.</aside>
   </section>
 
-  <!-- 15 -->
+  <!-- 17 -->
   <section class="slide" data-setup="routing">
     <h2>Routing <span class="k">· over cells and over graphs</span></h2>
     <div class="row">
@@ -256,7 +295,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">Left: cell-to-cell, weighted by elevation, around water (a tutorial sample). Right: the same operation with over=map routes node to node and stamps whole rooms: the critical path. The route is a pure function of the distance field and one tie-break draw, so the search algorithm is unobservable.</aside>
   </section>
 
-  <!-- 16 -->
+  <!-- 18 -->
   <section class="slide" data-setup="full">
     <h2>A full generator</h2>
     <div class="row">
@@ -266,7 +305,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">BSP rooms, merging small rooms through graph queries, removing dead ends at the border, then graph rules assign start, hub, exit, boss, reward and challenge rooms, and grid rules decorate them. About 250 lines. The overlay is its map graph: it thins out as remove_edge_room and merge_rooms query node degree and size, then the nodes take the colour of the role the graph rules give them. 'g' toggles it, 'r' reseeds.</aside>
   </section>
 
-  <!-- 17 -->
+  <!-- 19 -->
   <section class="slide" data-setup="typed">
     <h2>Deterministic and typed</h2>
     <div class="row" style="gap:70px">
@@ -289,7 +328,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">The error on the right is live: this page compiled the snippet with the real compiler and printed what it said.</aside>
   </section>
 
-  <!-- 18 -->
+  <!-- 20 -->
   <section class="slide">
     <h2>Embedding first</h2>
     <div class="row" style="gap:70px">
@@ -313,7 +352,7 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">A generator is a stateless factory, shareable across threads; a level owns its cells; a grid shares ownership, so a scripting host can keep it. There is never a second interpreter to drift from the first.</aside>
   </section>
 
-  <!-- 19 -->
+  <!-- 21 -->
   <section class="slide">
     <h2>Tooling</h2>
     <div class="row" style="gap:60px">
@@ -328,7 +367,21 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
     <aside class="notes">The debugger is stepping through the roguelike sample, with its tileset. Everything uses the one library: the CLI and the debugger natively; the VS Code extension, the lab and this deck through the WebAssembly build.</aside>
   </section>
 
-  <!-- 20 -->
+  <!-- 22 -->
+  <section class="slide" data-setup="evaluation">
+    <h2>Evaluation <span class="k">· TBA</span></h2>
+    <div class="row" style="gap:70px">
+      <div class="col grow" style="gap:26px; justify-content:center">
+        <p class="big">Try it yourself</p>
+        <p>The lab runs LevelScript in the browser and you can share with me the generators</p>
+        <p class="mono muted">enci.github.io/levelscript/lab.html</p>
+      </div>
+      <div class="col" style="width:700px"><div class="w grow"></div></div>
+    </div>
+    <aside class="notes">Placeholder: the evaluation is still to come. The QR code links to the lab; it is drawn live by demos/qr.lvs (tools/make_qr_lvs.py writes it).</aside>
+  </section>
+
+  <!-- 23 -->
   <section class="slide" data-setup="question">
     <div class="row" style="gap:60px">
       <div class="col grow" style="gap:30px">
