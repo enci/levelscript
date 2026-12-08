@@ -2,7 +2,7 @@
   "cell_zoom": 1.25,
   "layers": {
     "back": {
-      "tileset": "Platformer"
+      "tileset": "platformer"
     },
     "room_id": {
       "mode": "color",
@@ -10,13 +10,13 @@
       "visible": true
     },
     "tiles": {
-      "tileset": "Platformer"
+      "tileset": "platformer"
     }
   },
   "mini_px": 30.0,
   "tilesets": [
     {
-      "name": "Platformer",
+      "name": "platformer",
       "path": "../tiles/kenney_platformer.png",
       "tile_h": 18,
       "tile_w": 18

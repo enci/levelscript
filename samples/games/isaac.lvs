@@ -1,0 +1,83 @@
+// The Binding of Isaac: a floor plan after the game's well-known map algorithm.
+// Rooms sit on a coarse grid; from the start room the floor spreads one room at a
+// time, but never into a slot that already touches another room, so the plan
+// stays a tree. Dead ends get the special rooms: the boss in the one farthest from
+// the start, then the treasure room and the shop. The secret room goes into an
+// empty slot surrounded by rooms on three sides.
+//
+// Rooms are the odd cells of `plan`, the cells between them are its doors, so the
+// room graph is a view of the grid: one node per room, one edge per door.
+
+tag plan { R, D }   // R: a room, D: a door between two rooms
+tag role { start, boss, item, shop, secret }
+
+layers {
+    plan:  grid of plan     // @view=fill
+    roles: grid of role     // @view=shape
+    map:   graph of plan(nodes=R, edges=D)
+}
+
+// the start room, in the middle of the floor
+rule place_start {
+    plan[.] where[(x == width / 2 && y == height / 2)] => { all plan[R] roles[start] }
+}
+
+// a new room two cells from an existing one, through a door. The slot's other three
+// neighbours must be empty: a room never joins two rooms, so there are no loops.
+rule spread<rotation=all> {
+    plan[
+        * * . * *
+        * * * * *
+        . * . * .
+        * * * * *
+        * * R * * ]
+    =>
+    plan[
+        * * * * *
+        * * * * *
+        * * R * *
+        * * D * *
+        * * * * * ]
+}
+
+rule add_boss {
+    map { ?n } when (n.degree == 1 && n.roles is . && farthest(n, roles[start])) => n.roles = boss
+}
+rule add_item { map { ?n } when (n.degree == 1 && n.roles is .) => n.roles = item }
+rule add_shop { map { ?n } when (n.degree == 1 && n.roles is .) => n.roles = shop }
+
+// the secret room: an empty slot with rooms on three sides, joined to all three
+rule add_secret<rotation=all> {
+    plan[
+        * * R * *
+        * * . * *
+        R . . . R
+        * * * * *
+        * * * * * ]
+    => { all
+    plan[
+        * * * * *
+        * * D * *
+        * D R D *
+        * * * * *
+        * * * * * ]
+    roles[
+        * * * * *
+        * * * * *
+        * * secret * *
+        * * * * *
+        * * * * * ]
+    }
+}
+
+sequence main {
+    resize(23, 19)              // 9 x 7 room slots, and a margin the spread pattern needs
+    once place_start            // @hold=10
+    grow(14) spread             // @speed=-4 @hold=15
+    once add_boss               // @hold=10
+    once add_item               // @hold=10
+    once add_shop               // @hold=10
+    once add_secret             // @hold=10
+    trim()                      // the floor, without the empty slots around it
+    pad(1)
+}

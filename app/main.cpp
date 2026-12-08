@@ -8,12 +8,20 @@
 #include "version.hpp"
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <optional>
 #include <sstream>
 #include <string>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#elif defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 // levelscript — the LevelScript CLI. A thin client of the public API: everything it
 // does (compile, generate, read cells) a game can do the same way.
@@ -207,6 +215,37 @@ static int profile_run(std::string const& source, std::string const& name,
     return 0;
 }
 
+// The folder this executable is in ("" if it cannot tell).
+static std::filesystem::path exe_dir() {
+    std::error_code ec;
+#ifdef __APPLE__
+    char buf[4096];
+    uint32_t size = sizeof buf;
+    if (_NSGetExecutablePath(buf, &size) != 0) return {};
+    auto p = std::filesystem::canonical(buf, ec);
+#elif defined(_WIN32)
+    char buf[4096];
+    DWORD n = GetModuleFileNameA(nullptr, buf, sizeof buf);
+    if (n == 0 || n == sizeof buf) return {};
+    std::filesystem::path p(buf);
+#else
+    auto p = std::filesystem::read_symlink("/proc/self/exe", ec);
+#endif
+    return ec ? std::filesystem::path{} : p.parent_path();
+}
+
+// The built-in tilesets for --png, as the debugger finds them: resources/tilesets
+// in the current folder (the repo), else next to the executable.
+static void load_builtin_tilesets() {
+    std::filesystem::path rel = std::filesystem::path("resources") / "tilesets";
+    std::error_code ec;
+    for (auto const& dir : { rel, exe_dir() / rel })
+        if (std::filesystem::exists(dir / "tilesets.json", ec)) {
+            ls::project_config::load_builtin_tilesets(dir.string());
+            return;
+        }
+}
+
 int main(int argc, char* argv[]) {
     std::optional<uint64_t> seed;
     std::string path;
@@ -311,6 +350,7 @@ int main(int argc, char* argv[]) {
     if (profile) return profile_run(source, name, gen, entry, s, params);
     ls::level lv = gen.generate(entry, s, params);
     if (!png_path.empty()) {
+        load_builtin_tilesets();
         std::vector<std::pair<std::string, bool>> grids;
         for (int i = 0; i < lv.layer_count(); ++i)
             grids.emplace_back(lv.layer_name(i), lv.layer(i).is_number());

@@ -345,9 +345,14 @@ struct tile_texture {
 // Resolve a path relative to the .lvs file's directory.
 std::string resolve_path(std::string const& ls_path, std::string const& rel);
 
-// (Re)load every tileset in cfg.tilesets into `textures` (keyed by tileset
-// name, sync()'d in place so an unchanged path is a no-op), and drop entries
-// for tilesets no longer configured, freeing their GPU texture.
+// The key of a tileset's texture in the map below: its name, marked for a
+// built-in one, so a sidecar tileset of the same name keeps its own texture.
+std::string tile_texture_key(tileset_config const& ts);
+
+// (Re)load every tileset in cfg.tilesets and every built-in one into
+// `textures` (keyed by tile_texture_key, sync()'d in place so an unchanged
+// path is a no-op), and drop entries for tilesets no longer configured,
+// freeing their GPU texture.
 void sync_tilesets(SDL_Renderer* renderer, std::string const& ls_path,
                    project_config const& cfg,
                    std::unordered_map<std::string, tile_texture>& textures);

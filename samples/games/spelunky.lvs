@@ -17,8 +17,8 @@ layers {
     fine : grid of fine         // @view=fill
     room_id : grid of number    // @view=border
     // background tiles (kenney_platformer.png), and the foreground drawn over them
-    back : grid of number       // @view=tiles @tileset=Platformer
-    tiles : grid of number      // @view=tiles @tileset=Platformer
+    back : grid of number       // @view=tiles @tileset=platformer
+    tiles : grid of number      // @view=tiles @tileset=platformer
 }
 
 ///////////////////////////////////////////////////////////////////////////////

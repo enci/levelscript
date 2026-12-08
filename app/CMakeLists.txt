@@ -59,3 +59,25 @@ add_custom_command(TARGET levelscript-debugger POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${CMAKE_SOURCE_DIR}/resources $<TARGET_FILE_DIR:levelscript-debugger>/resources
     COMMENT "Copying debugger resources next to the executable")
+
+# The built-in tilesets: the catalog samples/tiles/tilesets.json and the sheets
+# it lists, copied as <exe dir>/resources/tilesets/, where the debugger and
+# `levelscript --png` look for them (the site gets the same catalog from
+# tools/build_site_data.py). Reconfigures when the catalog changes.
+set(LS_TILES_DIR ${CMAKE_SOURCE_DIR}/samples/tiles)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LS_TILES_DIR}/tilesets.json)
+file(READ ${LS_TILES_DIR}/tilesets.json LS_TILESETS_JSON)
+string(JSON LS_TILESET_COUNT LENGTH "${LS_TILESETS_JSON}")
+set(LS_TILESET_FILES ${LS_TILES_DIR}/tilesets.json)
+math(EXPR LS_TILESET_LAST "${LS_TILESET_COUNT} - 1")
+foreach(i RANGE ${LS_TILESET_LAST})
+    string(JSON f GET "${LS_TILESETS_JSON}" ${i} file)
+    list(APPEND LS_TILESET_FILES ${LS_TILES_DIR}/${f})
+endforeach()
+foreach(t levelscript levelscript-debugger)
+    add_custom_command(TARGET ${t} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${t}>/resources/tilesets
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LS_TILESET_FILES}
+                $<TARGET_FILE_DIR:${t}>/resources/tilesets
+        COMMENT "Copying the built-in tilesets next to ${t}")
+endforeach()

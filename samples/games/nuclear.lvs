@@ -20,8 +20,8 @@ tag algo {
 // (kenney_desert.png), with the props drawn over the ground
 layers {
     algo : grid of algo
-    tiles : grid of number  // @view=tiles @tileset=Desert
-    props : grid of number  // @view=tiles @tileset=Desert
+    tiles : grid of number  // @view=tiles @tileset=desert
+    props : grid of number  // @view=tiles @tileset=desert
 }
 
 params {

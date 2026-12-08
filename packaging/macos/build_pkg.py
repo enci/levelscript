@@ -18,6 +18,7 @@ Output: dist/LevelScript-<version>-macos-arm64.pkg
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -70,6 +71,13 @@ def stage(build_dir: Path, payload: Path) -> None:
         shutil.copy2(find_exe(build_dir, name), app / "bin")
     # The debugger resolves fonts as <exe dir>/resources/...
     shutil.copytree(ROOT / "resources", app / "bin" / "resources")
+    # ... and its built-in tilesets as <exe dir>/resources/tilesets/: the
+    # catalog samples/tiles/tilesets.json and the sheets it lists.
+    tiles, dst = ROOT / "samples" / "tiles", app / "bin" / "resources" / "tilesets"
+    dst.mkdir()
+    shutil.copy2(tiles / "tilesets.json", dst)
+    for t in json.loads((tiles / "tilesets.json").read_text("utf-8")):
+        shutil.copy2(tiles / t["file"], dst)
     shutil.copytree(ROOT / "samples", app / "samples",
                     ignore=shutil.ignore_patterns("*.expected"))
     shutil.copy2(ROOT / "readme.md", app)

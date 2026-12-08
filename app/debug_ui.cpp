@@ -532,6 +532,12 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     SDL_SetRenderVSync(renderer, 1);
     SDL_Texture* logo = k_logo_in_bar ? load_logo(renderer) : nullptr;
 
+    // The built-in tilesets (samples/tiles/, copied to resources/tilesets/)
+    {
+        std::string cat = find_resource("resources/tilesets/tilesets.json");
+        project_config::load_builtin_tilesets(
+            cat.empty() ? std::string{} : std::filesystem::path(cat).parent_path().string());
+    }
     std::unordered_map<std::string, tile_texture> tile_textures;
     sync_tilesets(renderer, path, cfg, tile_textures);
 

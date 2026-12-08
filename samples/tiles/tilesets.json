@@ -1,0 +1,7 @@
+[
+  { "name": "platformer",            "file": "kenney_platformer.png",            "tile_w": 18, "tile_h": 18 },
+  { "name": "platformer_characters", "file": "kenney_platformer_characters.png", "tile_w": 24, "tile_h": 24, "cell": 18 },
+  { "name": "desert",                "file": "kenney_desert.png",                "tile_w": 16, "tile_h": 16 },
+  { "name": "desert_characters",     "file": "kenney_desert_characters.png",     "tile_w": 24, "tile_h": 24, "cell": 16 },
+  { "name": "micro",                 "file": "kenney_micro_roguelike.png",       "tile_w": 8,  "tile_h": 8 }
+]

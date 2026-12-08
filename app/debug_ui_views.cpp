@@ -12,6 +12,7 @@
 #include <cmath>
 #include <climits>
 #include <cstdlib>
+#include <filesystem>
 #include <tuple>
 
 namespace ls {
@@ -256,6 +257,7 @@ tile_texture::~tile_texture() {
 
 std::string resolve_path(std::string const& ls_path, std::string const& rel) {
     if (rel.empty()) return {};
+    if (std::filesystem::path(rel).is_absolute()) return rel;   // a built-in tileset
     size_t pos = ls_path.find_last_of("/\\");
     return (pos == std::string::npos) ? rel : ls_path.substr(0, pos + 1) + rel;
 }
@@ -263,13 +265,23 @@ std::string resolve_path(std::string const& ls_path, std::string const& rel) {
 void sync_tilesets(SDL_Renderer* renderer, std::string const& ls_path,
                    project_config const& cfg,
                    std::unordered_map<std::string, tile_texture>& textures) {
+    auto const& builtin = project_config::builtin_tilesets();
     for (auto const& ts : cfg.tilesets)
-        textures[ts.name].sync(renderer, resolve_path(ls_path, ts.path));
+        textures[tile_texture_key(ts)].sync(renderer, resolve_path(ls_path, ts.path));
+    for (auto const& ts : builtin)
+        textures[tile_texture_key(ts)].sync(renderer, ts.path);
+    auto keyed = [&](std::vector<tileset_config> const& list, std::string const& key) {
+        return std::any_of(list.begin(), list.end(),
+                           [&](tileset_config const& ts) { return tile_texture_key(ts) == key; });
+    };
     for (auto it = textures.begin(); it != textures.end(); ) {
-        bool live = std::any_of(cfg.tilesets.begin(), cfg.tilesets.end(),
-                                [&](tileset_config const& ts) { return ts.name == it->first; });
-        if (live) ++it; else it = textures.erase(it);
+        if (keyed(cfg.tilesets, it->first) || keyed(builtin, it->first)) ++it;
+        else it = textures.erase(it);
     }
+}
+
+std::string tile_texture_key(tileset_config const& ts) {
+    return ts.builtin ? "\x01builtin:" + ts.name : ts.name;
 }
 
 // ── statement display ─────────────────────────────────────────────────────────
@@ -1287,7 +1299,8 @@ void draw_tags_window(script const& sc, project_config& cfg) {
 
 static void set_sampler_nearest(ImDrawList const*, ImDrawCmd const*);   // composite grid
 static void draw_mode_combo(layer_mode& mode, bool numeric);              // layer controls
-static void draw_tileset_combo(std::string& name, std::vector<tileset_config> const& tilesets);
+static void draw_tileset_combo(std::string& name, std::string const& base,
+                               std::vector<tileset_config> const& tilesets);
 static void draw_corner_size_combo(corner_size& size);
 static void set_sampler_linear(ImDrawList const*, ImDrawCmd const*);
 
@@ -1443,7 +1456,7 @@ void draw_layers_window(script const& sc, debug_run const& run, project_config& 
             draw_mode_combo(lc->mode, numeric);
             if (lc->mode == layer_mode::tile) {
                 ImGui::SameLine();
-                draw_tileset_combo(lc->tileset, cfg.tilesets);
+                draw_tileset_combo(lc->tileset, lc->base_tileset, cfg.tilesets);
             }
             if (lc->mode == layer_mode::corner) {
                 ImGui::SameLine();
@@ -1706,8 +1719,8 @@ void draw_grid_composite(script const& sc, debug_run const& run,
         // never touch these). Hoisted out of the inner loop so all AddImage
         // calls for the layer use the same texture and can merge into one
         // draw command.
-        tileset_config const* ts  = cfg.find_tileset(lc.tileset);
-        auto                   it = ts ? tile_textures.find(ts->name) : tile_textures.end();
+        tileset_config const* ts  = cfg.find_tileset(lc.tileset_name());
+        auto                   it = ts ? tile_textures.find(tile_texture_key(*ts)) : tile_textures.end();
         tile_texture const*   tex = (it != tile_textures.end()) ? &it->second : nullptr;
         ImTextureID tile_id = (tex && tex->sdl_tex)
                               ? (ImTextureID)(intptr_t)tex->sdl_tex : (ImTextureID)0;
@@ -1726,7 +1739,21 @@ void draw_grid_composite(script const& sc, debug_run const& run,
         }
 
         bool tiling = (lc.mode == layer_mode::tile) && tile_id && ts;
-        if (tiling) dl->AddCallback(set_sampler_nearest, nullptr);
+        // A tile layer whose tileset is unknown or not loaded is drawn as fill (spec B.8).
+        layer_mode mode = (lc.mode == layer_mode::tile && !tiling) ? layer_mode::color : lc.mode;
+        // A tile larger than the cell (ts->cell set) is drawn at the sheet's
+        // scale, bottom-centred on its cell, so it overlaps the cells above and
+        // beside it; cells are drawn row by row, so a lower row covers the one
+        // above. Clipped to the grid.
+        float tile_dw = cell_px, tile_dh = cell_px;
+        if (tiling && ts->cell > 0) {
+            tile_dw = cell_px * (float)ts->tile_w / (float)ts->cell;
+            tile_dh = cell_px * (float)ts->tile_h / (float)ts->cell;
+        }
+        if (tiling) {
+            dl->AddCallback(set_sampler_nearest, nullptr);
+            dl->PushClipRect(origin, { origin.x + total_w, origin.y + total_h }, true);
+        }
 
         for (int y = 0; y < rows; ++y) {
             for (int x = 0; x < cols; ++x) {
@@ -1752,19 +1779,18 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                 ImVec2 p0 = { origin.x + x * cell_px, origin.y + y * cell_px };
                 ImVec2 p1 = { p0.x + cell_px,         p0.y + cell_px         };
 
-                switch (lc.mode) {
+                switch (mode) {
 
                     case layer_mode::tile: {
-                        if (!tile_id || !ts) {
-                            dl->AddRectFilled(p0, p1,
-                                with_alpha(IM_COL32(120, 120, 120, 255), lc.opacity));
-                            break;
-                        }
+                        if (v < 0) break;   // a negative value draws nothing
                         int tx = v % tiles_per_row;
                         int ty = v / tiles_per_row;
+                        if ((ty + 1) * ts->tile_h > tex->height) break;   // past the sheet
                         ImVec2 uv0 = { tx * tile_uv_w,       ty * tile_uv_h       };
                         ImVec2 uv1 = { (tx + 1) * tile_uv_w, (ty + 1) * tile_uv_h };
-                        dl->AddImage(tile_id, p0, p1, uv0, uv1,
+                        ImVec2 d0  = { p0.x + (cell_px - tile_dw) * 0.5f, p1.y - tile_dh };
+                        ImVec2 d1  = { d0.x + tile_dw, p1.y };
+                        dl->AddImage(tile_id, d0, d1, uv0, uv1,
                             IM_COL32(255, 255, 255, (ImU8)(lc.opacity * 255.f + 0.5f)));
                         break;
                     }
@@ -1829,7 +1855,10 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                 }
             }
         }
-        if (tiling) dl->AddCallback(set_sampler_linear, nullptr);
+        if (tiling) {
+            dl->PopClipRect();
+            dl->AddCallback(set_sampler_linear, nullptr);
+        }
 
         // Highlights for this layer (last application's match/write cells).
         float border = std::max(1.5f, cell_px * 0.08f);
@@ -1961,24 +1990,38 @@ static void draw_mode_combo(layer_mode& mode, bool numeric) {
     }
 }
 
-// Which tileset (by name) a Tile-mode layer draws from. Only shown once a
-// layer is actually in Tile mode - other modes never read this field.
-static void draw_tileset_combo(std::string& name,
+// Which tileset (by name) a Tile-mode layer draws from: the user's pick, else
+// the grid's @tileset (`base`). Lists the sidecar's tilesets, then the built-in
+// ones it does not shadow. Only shown once a layer is actually in Tile mode -
+// other modes never read this field.
+static void draw_tileset_combo(std::string& name, std::string const& base,
                                std::vector<tileset_config> const& tilesets) {
     ImGui::SameLine();
     ImGui::SetNextItemWidth(dp(46.f));
+    std::string const& shown = name.empty() ? base : name;
     // Compact preview (first 3 chars) until opened; the list shows full names.
-    std::string preview = name.empty() ? "--" : name.substr(0, 3);
-    ImGui::SetNextWindowSizeConstraints({ dp(130.f), 0.f }, { FLT_MAX, FLT_MAX });
+    std::string preview = shown.empty() ? "--" : shown.substr(0, 3);
+    ImGui::SetNextWindowSizeConstraints({ dp(150.f), 0.f }, { FLT_MAX, FLT_MAX });
     bool open = ImGui::BeginCombo("##tileset", preview.c_str());
     if (!open && ImGui::IsItemHovered())
-        ImGui::SetTooltip("Tileset: %s", name.empty() ? "(none)" : name.c_str());
+        ImGui::SetTooltip("Tileset: %s%s", shown.empty() ? "(none)" : shown.c_str(),
+                          name.empty() && !base.empty() ? " (@tileset)" : "");
     if (open) {
-        if (ImGui::Selectable("(none)", name.empty())) name.clear();
-        for (auto const& ts : tilesets) {
+        std::string none = base.empty() ? "(none)" : "@tileset: " + base;
+        if (ImGui::Selectable(none.c_str(), name.empty())) name.clear();
+        auto item = [&](tileset_config const& ts) {
             bool selected = (ts.name == name);
             if (ImGui::Selectable(ts.name.c_str(), selected)) name = ts.name;
             if (selected) ImGui::SetItemDefaultFocus();
+        };
+        for (auto const& ts : tilesets) item(ts);
+        bool first = true;
+        for (auto const& ts : project_config::builtin_tilesets()) {
+            bool shadowed = std::any_of(tilesets.begin(), tilesets.end(),
+                [&](tileset_config const& t) { return t.name == ts.name; });
+            if (shadowed) continue;
+            if (first) { ImGui::SeparatorText("Built-in"); first = false; }
+            item(ts);
         }
         ImGui::EndCombo();
     }
@@ -2094,6 +2137,24 @@ void draw_settings_window(project_config& cfg,
         cfg.tilesets.push_back({
             "Tileset " + std::to_string(cfg.tilesets.size() + 1), "", 16, 16,
         });
+    }
+
+    // The tool's own tilesets: a @tileset of one of these names draws without
+    // a sidecar entry; one above of the same name takes its place.
+    auto const& builtin = project_config::builtin_tilesets();
+    if (!builtin.empty()) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("Built-in");
+        for (auto const& ts : builtin) {
+            auto it = tile_textures.find(tile_texture_key(ts));
+            bool ok = it != tile_textures.end() && it->second.sdl_tex;
+            if (ts.cell > 0)
+                ImGui::TextDisabled("  %s  %dx%d on %d px cells%s", ts.name.c_str(),
+                                    ts.tile_w, ts.tile_h, ts.cell, ok ? "" : "  (not found)");
+            else
+                ImGui::TextDisabled("  %s  %dx%d%s", ts.name.c_str(),
+                                    ts.tile_w, ts.tile_h, ok ? "" : "  (not found)");
+        }
     }
 }
 

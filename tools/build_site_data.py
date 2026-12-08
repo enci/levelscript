@@ -35,25 +35,24 @@ ROOT = Path(__file__).resolve().parent.parent
 # numbered, a game of several modules sits in its own subfolder).
 GROUPS = ["tutorial", "techniques", "games"]
 
-# The tilesets the site offers for a `tiles` view (spec B.8): name, image in
-# samples/tiles/, tile size. Kenney's CC0 sheets for now. The site keeps no sidecar: a program's `@tileset=X`
-# starts on the entry named X (any case), and the user may pick another per name.
-# The names match the samples' .lvs.json, so a sample looks as it does in the debugger.
-TILESETS = [
-    ("Platformer", "kenney_platformer.png", 18, 18),
-    ("Desert",     "kenney_desert.png",     16, 16),
-    ("Micro",      "kenney_micro_roguelike.png", 8, 8),
-]
+# The tilesets the site offers for a `tiles` view (spec B.8), from the catalog
+# samples/tiles/tilesets.json: name, image in samples/tiles/, tile size, and for
+# a sheet of sprites larger than a cell, `cell`, the cell's size in sheet pixels.
+# Kenney's CC0 sheets for now. The debugger ships the same catalog as its built-in
+# tilesets. The site keeps no sidecar: a program's `@tileset=X` starts on the entry
+# named X (any case), and the user may pick another per name. The names match the
+# samples' .lvs.json, so a sample looks as it does in the debugger.
+CATALOG = ROOT / "samples" / "tiles" / "tilesets.json"
 
 
 def tilesets() -> list:
     """Copy the catalog's images to docs/tiles/ and list them for the site."""
-    src, dst = ROOT / "samples" / "tiles", ROOT / "docs" / "tiles"
+    src, dst = CATALOG.parent, ROOT / "docs" / "tiles"
     dst.mkdir(parents=True, exist_ok=True)
     out = []
-    for name, file, tw, th in TILESETS:
-        shutil.copyfile(src / file, dst / file)
-        out.append({"name": name, "file": "tiles/" + file, "tile_w": tw, "tile_h": th})
+    for t in json.loads(CATALOG.read_text()):
+        shutil.copyfile(src / t["file"], dst / t["file"])
+        out.append({**t, "file": "tiles/" + t["file"]})
     return out
 
 

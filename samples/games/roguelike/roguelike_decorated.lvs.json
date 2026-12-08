@@ -20,7 +20,7 @@
       "visible": false
     },
     "tiles": {
-      "tileset": "Micro"
+      "tileset": "micro"
     },
     "zones": {
       "mode": "border",
@@ -54,7 +54,7 @@
   },
   "tilesets": [
     {
-      "name": "Micro",
+      "name": "micro",
       "path": "../../tiles/kenney_micro_roguelike.png",
       "tile_h": 8,
       "tile_w": 8

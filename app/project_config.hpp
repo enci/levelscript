@@ -33,6 +33,10 @@ struct layer_config {
     // tag_colors below, so renaming a tileset in Settings breaks the
     // reference - re-pick it there if that happens.
     std::string tileset;
+    // The grid's @tileset (spec B.8), set from the script on each load and
+    // never saved: what Tile mode draws from while `tileset` is "".
+    std::string base_tileset;
+    std::string const& tileset_name() const { return tileset.empty() ? base_tileset : tileset; }
     corner_size corner{corner_size::normal};   // Corner mode only
     // The grid's @view (spec B.8) that mode and visible were chosen under ("":
     // none); nullopt until known. When the script's @view changes, mode and
@@ -49,13 +53,19 @@ struct layer_view {
     std::string view;      // the @view as written; "": none
     layer_mode  mode{layer_mode::text};
     bool        visible{true};
+    std::string tileset;   // the @tileset; "": none
 };
 
 struct tileset_config {
     std::string name{"Tileset"};
-    std::string path;   // relative to the .lvs file
+    std::string path;   // relative to the .lvs file; absolute for a built-in one
     int         tile_w{16};
     int         tile_h{16};
+    // One grid cell in this sheet's pixels; 0: each tile fills its cell. A tile
+    // larger than that (a sheet of characters for a sheet of terrain) is drawn
+    // at the same scale, bottom-centred on its cell, over its neighbours.
+    int         cell{0};
+    bool        builtin{false};   // from the tool's catalog, not the sidecar; never saved
 };
 
 // Per-project debugger settings, persisted in a sidecar JSON next to the
@@ -120,7 +130,15 @@ struct project_config {
     static std::vector<layer_view> views_of(directive_set const& dirs,
         std::vector<std::pair<std::string, bool>> const& grids);
 
+    // The sidecar's tileset of that name, else the built-in one (the name in
+    // any case, as the site matches @tileset); nullptr if neither has it.
     tileset_config const* find_tileset(std::string const& name) const;
+
+    // The tool's own tilesets (samples/tiles/tilesets.json, copied next to the
+    // executable as resources/tilesets/), for a program whose @tileset no
+    // sidecar defines. Loaded once from `dir`; empty if it has no catalog.
+    static void load_builtin_tilesets(std::string const& dir);
+    static std::vector<tileset_config> const& builtin_tilesets();
 
     static std::string json_path(std::string const& ls_path);
 };

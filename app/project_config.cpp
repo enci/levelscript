@@ -2,7 +2,10 @@
 #include "directives.hpp"
 #include <nlohmann/json.hpp>
 #include <cstdio>
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 
 namespace ls {
@@ -126,9 +129,9 @@ void project_config::sync_layers(std::vector<std::string> const& layer_names) {
     layers = std::move(reordered);
 }
 
-// `tiles` is the Tile mode with the tileset the user picks (@tileset is not
-// read yet); `ramp` and `tiles` suit only a grid of number, and are drawn as
-// fill elsewhere (spec B.8); `hidden` starts the grid hidden.
+// `tiles` is the Tile mode, drawing from the grid's @tileset unless the user
+// picks another; `ramp` and `tiles` suit only a grid of number, and are drawn
+// as fill elsewhere (spec B.8); `hidden` starts the grid hidden.
 std::vector<layer_view> project_config::views_of(directive_set const& dirs,
         std::vector<std::pair<std::string, bool>> const& grids) {
     std::vector<layer_view> out;
@@ -137,7 +140,7 @@ std::vector<layer_view> project_config::views_of(directive_set const& dirs,
         // A number grid defaults to a ramp, which reads better than a color per
         // value; the first tag grid is fill and the other tag grids shapes.
         layer_view v{ name, "", number ? layer_mode::heatmap
-                                       : i == 0 ? layer_mode::color : layer_mode::shape, true };
+                                       : i == 0 ? layer_mode::color : layer_mode::shape, true, "" };
         if (auto d = dirs.find("view", directive_target::layer, "", name)) {
             v.view = d->value;
             if      (v.view == "fill")   v.mode = layer_mode::color;
@@ -149,6 +152,8 @@ std::vector<layer_view> project_config::views_of(directive_set const& dirs,
             else if (v.view == "tiles")  v.mode = number ? layer_mode::tile : layer_mode::color;
             else if (v.view == "hidden") v.visible = false;
         }
+        if (auto d = dirs.find("tileset", directive_target::layer, "", name))
+            v.tileset = d->value;
         out.push_back(std::move(v));
     }
     return out;
@@ -158,6 +163,7 @@ void project_config::apply_views(std::vector<layer_view> const& views) {
     for (auto& lc : layers)
         for (auto const& v : views) {
             if (v.name != lc.name) continue;
+            lc.base_tileset = v.tileset;
             lc.base_mode    = v.mode;
             lc.base_visible = v.visible;
             if (lc.view != v.view) {
@@ -230,6 +236,7 @@ project_config project_config::load(std::string const& ls_path,
                         jget(jt, "path", std::string{}),
                         jget(jt, "tile_w", 16),
                         jget(jt, "tile_h", 16),
+                        jget(jt, "cell", 0),
                     });
                 }
             } else if (j.contains("tileset") && j["tileset"].is_object()) {
@@ -328,6 +335,7 @@ void project_config::save(std::string const& ls_path) const {
             {"tile_w", ts.tile_w},
             {"tile_h", ts.tile_h},
         });
+        if (ts.cell > 0) j["tilesets"].back()["cell"] = ts.cell;
     }
     for (auto const& lc : layers) {
         json jl;
@@ -361,10 +369,48 @@ void project_config::save(std::string const& ls_path) const {
     f << j.dump(2) << '\n';
 }
 
+static bool same_name(std::string const& a, std::string const& b) {
+    return a.size() == b.size()
+        && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) {
+               return std::tolower(x) == std::tolower(y);
+           });
+}
+
+static std::vector<tileset_config>& builtins() {
+    static std::vector<tileset_config> list;
+    return list;
+}
+
+void project_config::load_builtin_tilesets(std::string const& dir) {
+    builtins().clear();
+    if (dir.empty()) return;
+    std::filesystem::path base = std::filesystem::absolute(dir);
+    std::ifstream f(base / "tilesets.json");
+    if (!f.is_open()) return;
+    json j = json::parse(f, nullptr, /*allow_exceptions=*/false);
+    if (!j.is_array()) return;
+    for (auto const& jt : j) {
+        if (!jt.is_object()) continue;
+        std::string file = jget(jt, "file", std::string{});
+        std::string name = jget(jt, "name", std::string{});
+        if (file.empty() || name.empty()) continue;
+        tileset_config ts{ name, (base / file).string(),
+                           jget(jt, "tile_w", 16), jget(jt, "tile_h", 16), jget(jt, "cell", 0) };
+        ts.builtin = true;
+        builtins().push_back(std::move(ts));
+    }
+}
+
+std::vector<tileset_config> const& project_config::builtin_tilesets() { return builtins(); }
+
 tileset_config const* project_config::find_tileset(std::string const& name) const {
     if (name.empty()) return nullptr;
     for (auto const& ts : tilesets)
         if (ts.name == name) return &ts;
+    for (auto const& ts : tilesets)
+        if (same_name(ts.name, name)) return &ts;
+    for (auto const& ts : builtins())
+        if (same_name(ts.name, name)) return &ts;
     return nullptr;
 }
 

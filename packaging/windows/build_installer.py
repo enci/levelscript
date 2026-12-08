@@ -14,6 +14,7 @@ Output: dist/LevelScript-setup-<version>-x64.exe
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import os
 import shutil
@@ -84,6 +85,13 @@ def stage(build_dir: Path, bundle: Path) -> None:
         shutil.copy2(find_exe(build_dir, name), bundle / "bin")
     # The debugger resolves fonts as <exe dir>/resources/...
     shutil.copytree(ROOT / "resources", bundle / "bin" / "resources")
+    # ... and its built-in tilesets as <exe dir>/resources/tilesets/: the
+    # catalog samples/tiles/tilesets.json and the sheets it lists.
+    tiles, dst = ROOT / "samples" / "tiles", bundle / "bin" / "resources" / "tilesets"
+    dst.mkdir()
+    shutil.copy2(tiles / "tilesets.json", dst)
+    for t in json.loads((tiles / "tilesets.json").read_text("utf-8")):
+        shutil.copy2(tiles / t["file"], dst)
     shutil.copytree(ROOT / "samples", bundle / "samples",
                     ignore=shutil.ignore_patterns("*.expected"))
     shutil.copy2(ROOT / "readme.md", bundle)

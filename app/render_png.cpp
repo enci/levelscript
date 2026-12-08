@@ -5,6 +5,7 @@
 #include <stb_image_write.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -81,9 +82,16 @@ std::string render_png(level const& lv, std::string const& ls_path,
     if (!has_sidecar)
         for (auto& lc : cfg.layers)
             if (!lv[lc.name].is_number()) lc.mode = layer_mode::color;
-    // @view=tiles with no tileset picked yet: drawn as fill (spec B.8)
-    for (auto& lc : cfg.layers)
-        if (lc.mode == layer_mode::tile && lc.tileset.empty()) lc.mode = layer_mode::color;
+    // @view=tiles with no tileset, or one this tool does not know: drawn as
+    // fill (spec B.8), the unknown name noted
+    for (auto& lc : cfg.layers) {
+        if (lc.mode != layer_mode::tile) continue;
+        std::string const& name = lc.tileset_name();
+        if (!name.empty() && !cfg.find_tileset(name))
+            std::fprintf(stderr, "%s: note: no tileset '%s' for grid '%s'; drawn as fill\n",
+                         ls_path.c_str(), name.c_str(), lc.name.c_str());
+        if (!cfg.find_tileset(name)) lc.mode = layer_mode::color;
+    }
 
     // Tilesets the visible tile layers use, loaded once, relative to the script
     auto dir = std::filesystem::path(ls_path).parent_path();
@@ -91,8 +99,9 @@ std::string render_png(level const& lv, std::string const& ls_path,
     int tile_px = 0;
     for (auto const& lc : cfg.layers) {
         if (!lc.visible || lc.mode != layer_mode::tile) continue;
-        tileset_config const* ts = cfg.find_tileset(lc.tileset);
-        if (!ts) return "layer '" + lc.name + "' has no tileset '" + lc.tileset + "'";
+        tileset_config const* ts = cfg.find_tileset(lc.tileset_name());
+        // a cell is as many pixels as the sheet's cell, or its tile
+        tile_px = std::max(tile_px, ts->cell > 0 ? ts->cell : std::max(ts->tile_w, ts->tile_h));
         if (sheets.count(ts->name)) continue;
         std::string p = (dir / ts->path).string();
         sheet s;
@@ -100,7 +109,6 @@ std::string render_png(level const& lv, std::string const& ls_path,
         s.px.reset(stbi_load(p.c_str(), &s.w, &s.h, &n, 4));
         if (!s.px) return "cannot load tileset '" + p + "': " + stbi_failure_reason();
         sheets.emplace(ts->name, std::move(s));
-        tile_px = std::max({ tile_px, ts->tile_w, ts->tile_h });
     }
     if (tile_px == 0) tile_px = 8;
 
@@ -121,9 +129,13 @@ std::string render_png(level const& lv, std::string const& ls_path,
         if (!lc.visible || lc.opacity <= 0.f) continue;
         if (lc.mode != layer_mode::tile && lc.mode != layer_mode::color) continue;
         grid g = lv[lc.name];
-        tileset_config const* ts = cfg.find_tileset(lc.tileset);
-        sheet const* sh = lc.mode == layer_mode::tile ? &sheets.at(ts->name) : nullptr;
+        tileset_config const* ts = lc.mode == layer_mode::tile ? cfg.find_tileset(lc.tileset_name()) : nullptr;
+        sheet const* sh = ts ? &sheets.at(ts->name) : nullptr;
         int per_row = sh ? std::max(1, sh->w / ts->tile_w) : 1;
+        // A tile larger than the cell (ts->cell set) keeps the sheet's scale,
+        // bottom-centred on its cell, over the neighbours; else it fills the cell.
+        int dw = cell, dh = cell;
+        if (ts && ts->cell > 0) { dw = cell * ts->tile_w / ts->cell; dh = cell * ts->tile_h / ts->cell; }
 
         for (int cy = 0; cy < lv.height(); ++cy)
             for (int cx = 0; cx < lv.width(); ++cx) {
@@ -134,11 +146,13 @@ std::string render_png(level const& lv, std::string const& ls_path,
                     if (v < 0) continue;
                     int tx = (v % per_row) * ts->tile_w, ty = (v / per_row) * ts->tile_h;
                     if (ty + ts->tile_h > sh->h) continue;   // past the sheet
-                    for (int y = 0; y < cell; ++y)
-                        for (int x = 0; x < cell; ++x) {
-                            int sx = tx + x * ts->tile_w / cell, sy = ty + y * ts->tile_h / cell;
+                    int ox = x0 + (cell - dw) / 2, oy = y0 + cell - dh;
+                    for (int y = 0; y < dh; ++y)
+                        for (int x = 0; x < dw; ++x) {
+                            if (ox + x < 0 || ox + x >= W || oy + y < 0 || oy + y >= H) continue;
+                            int sx = tx + x * ts->tile_w / dw, sy = ty + y * ts->tile_h / dh;
                             uint8_t const* p = sh->px.get() + ((size_t)sy * sh->w + sx) * 4;
-                            blend(x0 + x, y0 + y, { p[0], p[1], p[2], p[3] }, lc.opacity);
+                            blend(ox + x, oy + y, { p[0], p[1], p[2], p[3] }, lc.opacity);
                         }
                 } else {
                     rgba c;
