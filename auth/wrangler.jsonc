@@ -10,7 +10,11 @@
 	"observability": {
 		"enabled": true
 	},
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	// the gallery and research index of public lab gists (src/index.js)
+	"kv_namespaces": [{ "binding": "GALLERY", "id": "c653911e6c8a4d63bb7f84d2754c7d7d" }],
+	// every 30 minutes: re-check indexed gists, drop deleted ones (needs the GH_TOKEN secret)
+	"triggers": { "crons": ["*/30 * * * *"] }
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement

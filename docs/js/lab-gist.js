@@ -9,6 +9,10 @@ const API = 'https://api.github.com';
 const AUTH_KEY = 'lvs.github.v1';       // localStorage: { token, login }
 const STATE_KEY = 'lvs.github.state';   // sessionStorage: the sign-in request's state, until GitHub answers
 const REVOKE_URL = 'https://github.com/settings/applications';
+// The notice shown before the first public gist: public gists go into the gallery and the research
+// index. Seen once per browser; a new version of the wording (bump the key) is shown again.
+const NOTICE_KEY = 'lvs.gallery.notice.v1';
+const ISSUES_URL = 'https://github.com/enci/levelscript/issues';
 
 class GhError extends Error {}
 
@@ -167,12 +171,69 @@ export function init(lab) {
     }
     const created = !g;
     if (created) {
-      const body = { description, public: publicBox.checked, files: { [file]: { content: x.source } } };
+      let isPublic = publicBox.checked;
+      if (isPublic) {
+        const choice = await askPublic();
+        if (!choice) { say('Not saved.', true); return; }
+        isPublic = choice === 'public';   // for this save only: the box keeps its default
+      }
+      const body = { description, public: isPublic, files: { [file]: { content: x.source } } };
       g = await (await gh('/gists', { method: 'POST', body })).json();
     }
     lab.setGist(x.id, { id: g.id, file, public: !!g.public, owner: g.owner && g.owner.login, url: g.html_url });
-    say((created ? 'Saved as a new ' : 'Updated the ') + (g.public ? 'public' : 'secret') + ' gist. ' +
+    const listed = g.public && noticeSeen() ? await addToGallery(g.id) : null;
+    say((created ? 'Saved as a new ' : 'Updated the ') + (g.public ? 'public' : 'secret') + ' gist' +
+      (listed === true ? ', in the gallery. ' : '. ') + (listed && listed !== true ? listed + ' ' : '') +
       '“Copy link” shares it' + (g.public ? '.' : ': anyone with the link can open it.'), true);
+  }
+  // A public gist joins the gallery and research index (the Worker's /index), only once the
+  // notice was accepted in this browser. true, or what went wrong: the gist itself is saved anyway.
+  function noticeSeen() { try { return !!store.getItem(NOTICE_KEY); } catch (e) { return false; } }
+  async function addToGallery(id) {
+    try {
+      const r = await fetch(new URL('index', lab.worker.replace(/\/?$/, '/')).href, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.token },
+        body: JSON.stringify({ gist: id }),
+      });
+      if (r.ok) return true;
+      console.warn('gallery index:', r.status, await r.text());
+    } catch (e) {
+      console.warn('gallery index:', e);
+    }
+    return 'It could not be added to the gallery just now; saving it again retries.';
+  }
+  // Before the first public gist: what public means here. Resolves 'public', 'secret' or null (cancel).
+  function askPublic() {
+    try { if (store.getItem(NOTICE_KEY)) return Promise.resolve('public'); } catch (e) { /* ask every time */ }
+    const d = document.createElement('dialog');
+    d.className = 'gist-notice';
+    d.setAttribute('aria-labelledby', 'gist-notice-title');
+    d.innerHTML =
+      '<h2 id="gist-notice-title">Saving a public gist</h2>' +
+      '<p>A public gist can be seen by anyone on GitHub and is listed on your GitHub profile.</p>' +
+      '<p>Public LevelScript gists saved from the lab are also <strong>collected in the LevelScript gallery</strong>, ' +
+        'where anyone can open them, and <strong>used for research</strong> on how people write level generators. ' +
+        'The research was approved by an ethics committee.</p>' +
+      '<p>What is collected: the gist (its script and later versions), your GitHub username, and when it was saved. ' +
+        'Secret gists are not collected.</p>' +
+      '<p>To take a script out again, delete the gist on GitHub. Questions: ' +
+        '<a href="' + ISSUES_URL + '" target="_blank" rel="noopener">open an issue</a>.</p>' +
+      '<form method="dialog" class="gist-notice-buttons">' +
+        '<button value="cancel" formnovalidate>Cancel</button>' +
+        '<button value="secret">Save as secret instead</button>' +
+        '<button value="public" class="primary" autofocus>Save publicly</button>' +
+      '</form>';
+    document.body.appendChild(d);
+    return new Promise(resolve => {
+      d.addEventListener('close', () => {
+        const v = d.returnValue;
+        d.remove();
+        if (v === 'public') { try { store.setItem(NOTICE_KEY, String(Date.now())); } catch (e) { /* asked again next time */ } }
+        resolve(v === 'public' || v === 'secret' ? v : null);   // Escape closes with no value: cancel
+      });
+      d.showModal();
+    });
   }
   async function copyLink() {
     const x = lab.current();
@@ -258,7 +319,7 @@ export function init(lab) {
   const panel = document.createElement('div');
   panel.className = 'gist-panel';
   panel.hidden = true;
-  let publicBox = { checked: false };
+  let publicBox = { checked: true };   // new gists are public unless unticked
   // composedPath: the clicked button may be gone by now (the group re-renders on click)
   document.addEventListener('click', e => { if (!panel.hidden && !e.composedPath().includes(group)) closePanel(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) closePanel(); });
@@ -295,8 +356,9 @@ export function init(lab) {
       // only when making one: GitHub cannot turn a secret gist public later (nor back)
       const l = document.createElement('label');
       l.className = 'gist-public';
-      l.title = 'Make the new gist public: listed on your GitHub profile and searchable. Unticked, it is secret: only people with the link can open it.';
-      l.innerHTML = '<input type="checkbox"> public';
+      l.title = 'Make the new gist public: anyone can see it on GitHub, and it is collected in the LevelScript gallery ' +
+        'and used for research. Unticked, it is secret: only people with the link can open it, and it is not collected.';
+      l.innerHTML = '<input type="checkbox"> public · gallery';
       const box = l.firstChild;
       box.checked = publicBox.checked;
       box.disabled = busy;

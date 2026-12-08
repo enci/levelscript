@@ -752,3 +752,31 @@ nav .theme-toggle:hover { background: var(--nav-btn-hover); }
 .gist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gist-meta { font: 0.72rem var(--mono); color: var(--muted); white-space: nowrap; }
 .gist-empty { margin: 0.4rem 0.5rem; font: 0.8rem var(--sans); color: var(--muted); }
+/* the notice before the first public gist */
+.gist-notice {
+  max-width: min(34rem, 92vw);
+  margin: auto;   /* the reset at the top of this file removes the centring */
+  padding: 1.3rem 1.5rem 1.1rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
+  font: 0.92rem/1.5 var(--sans);
+}
+.gist-notice::backdrop { background: rgba(0, 0, 0, 0.5); }
+.gist-notice h2 { margin: 0 0 0.6rem; font-size: 1.15rem; }
+.gist-notice p { margin: 0 0 0.6rem; }
+.gist-notice a { color: var(--accent); }
+.gist-notice-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+.gist-notice-buttons button {
+  font: 600 0.85rem var(--sans);
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0.45rem 0.85rem;
+  cursor: pointer;
+}
+.gist-notice-buttons button:hover { border-color: var(--ls-green); color: var(--hi); }
+.gist-notice-buttons button.primary { background: var(--ls-green); border-color: var(--ls-green); color: var(--ls-deep); }
