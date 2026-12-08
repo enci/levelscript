@@ -2363,7 +2363,11 @@ struct analyzer {
                                            {"m", arg_kind::int_, true, true}}},
             {"trim",    op_kind::trim,    {}},
             {"mirror",  op_kind::mirror,  {{"axis", arg_kind::enum_, true, true}}},
-            {"pad",     op_kind::pad,     {{"n", arg_kind::int_, true, true}}},
+            // pad(n): uniform; pad(top, right, bottom, left): per side, CSS order
+            {"pad",     op_kind::pad,     {{"top",    arg_kind::int_, true, true},
+                                           {"right",  arg_kind::int_, true, false},
+                                           {"bottom", arg_kind::int_, true, false},
+                                           {"left",   arg_kind::int_, true, false}}},
             {"path",    op_kind::path,    {{"from",         arg_kind::pred,  false, true},
                                            {"to",           arg_kind::pred,  false, true},
                                            {"into",         arg_kind::grid,  false, true},
@@ -2415,7 +2419,7 @@ struct analyzer {
 
     // ── per-kind argument compilers ──────────────────────────────────────────
 
-    // A number argument. `int` arguments (resize w/h, upscale n/m, pad n,
+    // A number argument. `int` arguments (resize w/h, upscale n/m, pad sides,
     // path connectivity) are statement-scope expressions, like a count;
     // out-of-range values are handled at run time. `cost` is per cell.
     int op_num(op_arg const& a, char const* op, char const* pn, bool statement) {
@@ -2611,9 +2615,17 @@ struct analyzer {
                 if (bound[i] == &a && spec->params[i].kind == arg_kind::int_)
                     op.int_args.push_back({i, op_num(a, spec->name, spec->params[i].name, true)});
         switch (spec->kind) {
+        case op_kind::pad: {   // one margin for every side, or all four
+            int given = 0;
+            for (auto const* b : bound) given += b != nullptr;
+            if (given == 4) { op.w = 4; break; }
+            if (given == 1 && s.op_args[0].name.empty()) { op.w = 1; break; }
+            error(s.loc, "operation 'pad' takes one margin for every side, 'pad(n)', or "
+                  "all four, 'pad(top, right, bottom, left)'");
+            return false;
+        }
         case op_kind::resize:
         case op_kind::upscale:
-        case op_kind::pad:
         case op_kind::trim:
             break;
         case op_kind::clear:   // a grid, or a grid parameter; a graph is check 35

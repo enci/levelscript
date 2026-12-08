@@ -1526,6 +1526,29 @@ TEST_CASE("api: the warning handler gets compile warnings") {
     CHECK(got[0].rfind("w.lvs:6:5: warning: 'grow' over rule 'keep' may never terminate", 0) == 0);
 }
 
+TEST_CASE("api: pad with four margins grows each side by its own amount") {
+    auto gen = make(R"(
+tag t { a }
+layers { g: grid of t }
+sequence main {
+    resize(2, 1)
+    everywhere { g[.] => g[a] }
+    pad(1, 2, 3, 4)
+}
+)");
+    INFO(gen.error());
+    REQUIRE(static_cast<bool>(gen));
+    ls::level lv = gen.generate(gen.sequence("main"), 1);
+    // top 1, right 2, bottom 3, left 4: 2x1 -> (4 + 2 + 2) x (1 + 1 + 3)
+    CHECK(lv.width() == 8);
+    CHECK(lv.height() == 5);
+    int a = gen.tag("t.a");
+    ls::grid g = lv["g"];
+    CHECK(g.at(4, 1) == a);
+    CHECK(g.at(5, 1) == a);
+    CHECK(count_val(lv, "g", a) == 2);
+}
+
 TEST_CASE("api: every runtime warning reaches the handler at its statement") {
     std::string decls = "tag t { a, b }\nlayers { g: grid of t }\nsequence main {\n";
     struct row { char const* stmt; char const* message; size_t count = 1; };
@@ -1534,6 +1557,7 @@ TEST_CASE("api: every runtime warning reaches the handler at its statement") {
         {"resize(0, 5)",               "resize(0, 5) has a dimension below 1"},
         {"upscale(0, 2)",              "upscale(0, 2) has a factor below 1"},
         {"pad(-1)",                    "pad(-1) has a margin below 0"},
+        {"pad(1, -2, 0, 3)",           "pad(1, -2, 0, 3) has a margin below 0"},
         {"scatter(-2) { g[.] => g[a] }",   "a count of -2 is below 0"},
         {"scatter(250%) { g[.] => g[a] }", "a percentage of 250% is above 100"},
         // on an empty grid it also finds no route

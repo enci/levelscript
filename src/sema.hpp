@@ -246,7 +246,7 @@ enum class op_kind { resize, upscale, trim, mirror, pad, path, bsp, voronoi, noi
 
 struct compiled_op {
     op_kind kind{op_kind::trim};
-    // The `int` arguments (resize w/h, upscale n/m, pad n): statement-scope
+    // The `int` arguments (resize w/h, upscale n/m, pad sides): statement-scope
     // expressions, in written order - the order they evaluate
     // in when the statement is reached. `param` is the parameter's index.
     struct int_arg { int param{0}; int expr{-1}; };
@@ -258,7 +258,8 @@ struct compiled_op {
                          noise_octaves = 4, noise_persistence = 5;
     std::vector<int_arg> int_args;
     int w{0};   // mirror axis: 1 = horizontal; noise normalize: 1 = rank, 0 = range;
-                // voronoi metric: 0 = euclidean, else the step adjacency (4 or 8)
+                // voronoi metric: 0 = euclidean, else the step adjacency (4 or 8);
+                // pad: 1 = one margin for every side, 4 = top, right, bottom, left
     bool has_max{false};   // bsp: `max` supplied
     // path, voronoi, distance
     // `pred` arguments: boolean expressions per cell (a bare tag compiles to `has`)

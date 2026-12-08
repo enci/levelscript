@@ -844,17 +844,25 @@ void machine::exec_op(compiled_op const& op) {
         return;
     }
 
-    case op_kind::pad: {    // uniform empty border on all sides
-        if (arg[0] < 0)
-            warn("pad(" + std::to_string(arg[0]) + ") has a margin below 0; treating it as 0");
-        int n = arg[0] < 0 ? 0 : (int)arg[0];
-        if (n == 0) return;
-        rows_ += 2 * n;
-        cols_ += 2 * n;
+    case op_kind::pad: {    // empty border: uniform, or top/right/bottom/left
+        bool four = op.w == 4;
+        long long side[4] = {arg[0], four ? arg[1] : arg[0],
+                             four ? arg[2] : arg[0], four ? arg[3] : arg[0]};
+        if (side[0] < 0 || side[1] < 0 || side[2] < 0 || side[3] < 0) {
+            std::string call = "pad(" + std::to_string(arg[0]);
+            if (four)
+                for (int i = 1; i < 4; ++i) call += ", " + std::to_string(arg[i]);
+            warn(call + ") has a margin below 0; treating it as 0");
+        }
+        for (auto& v : side) if (v < 0) v = 0;
+        int t = (int)side[0], rt = (int)side[1], b = (int)side[2], l = (int)side[3];
+        if (t + rt + b + l == 0) return;
+        rows_ += t + b;
+        cols_ += l + rt;
         for (auto& g : grids_)
-            rebuild(g, g.rows + 2 * n, g.cols + 2 * n, [&g, n](int r, int c) {
-                return r >= n && r < g.rows + n && c >= n && c < g.cols + n
-                     ? g.get(r - n, c - n) : g.empty_raw();
+            rebuild(g, g.rows + t + b, g.cols + l + rt, [&g, t, l](int r, int c) {
+                return r >= t && r < g.rows + t && c >= l && c < g.cols + l
+                     ? g.get(r - t, c - l) : g.empty_raw();
             });
         return;
     }

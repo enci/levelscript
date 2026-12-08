@@ -488,6 +488,13 @@ TEST_CASE("sema: operation argument kinds and constraints") {
     CHECK(compile_result(prelude + "sequence main { mirror(3) }")
           .has_error("invalid mirror axis '3'"));
     CHECK(compile_result(prelude + "sequence main { pad(-1) }").ok);   // run time
+    CHECK(compile_result(prelude + "sequence main { pad(1, 2, 3, 4) }").ok);
+    CHECK(compile_result(prelude + "sequence main { pad(top=1, right=0, bottom=1, left=0) }").ok);
+    for (char const* bad : {"pad(1, 2)", "pad(1, 2, 3)", "pad(top=1)", "pad(1, left=2)"})
+        CHECK(compile_result(prelude + "sequence main { " + bad + " }")
+              .has_error("takes one margin for every side"));
+    CHECK(compile_result(prelude + "sequence main { pad(1, 2, 3, 4, 5) }")
+          .has_error("too many positional arguments for 'pad' (takes 4)"));
     CHECK(compile_result(prelude + "sequence main { upscale(0, 2) }").ok);
     CHECK(compile_result(path_pre +
           "sequence main { path(from=door, to=exit, into=nope, write=road) }")
