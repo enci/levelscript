@@ -257,7 +257,9 @@ struct op_arg {
 
 struct program_stmt {
     source_loc loc;
-    enum class kind { op_call, apply } what{kind::apply};
+    // reset - a restart of the enclosing sequence's iteration (section 6.10);
+    // its optional count of retries is `count`, its guard is required (check 69)
+    enum class kind { op_call, apply, reset } what{kind::apply};
     // op_call — resolved against the operation table in sema
     std::string         op_name;
     std::vector<op_arg> op_args;

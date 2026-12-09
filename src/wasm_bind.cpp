@@ -169,7 +169,7 @@ void emit_frames(std::string& o, session const& s, std::vector<ls::stmt_frame> c
     for (size_t k = 0; k < st.size(); ++k) {
         auto const& f = st[k];
         same = same && k < but.size() && f.index == but[k].index &&
-               f.iteration == but[k].iteration;
+               f.iteration == but[k].iteration && f.attempt == but[k].attempt;
         if (!same) {
             if (!first) o += ",";
             first = false;

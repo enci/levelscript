@@ -79,12 +79,13 @@ struct step_event {
     int stmt{-1};   // statement of the entry's body (a nested sequence's applying one)
 };
 
-// One level of the statement stack:
-// position in the enclosing list, and the enclosing sequence's iteration.
+// One level of the statement stack: position in the enclosing list, the
+// enclosing sequence's iteration, and the attempt of that iteration.
 struct frame {
     int index{0};
     int iteration{0};
     int iterations{1};   // the enclosing application's evaluated count; -1 = until stable
+    int attempt{0};      // resets fired in this iteration so far (section 6.10)
 };
 
 struct grid_state {
@@ -175,12 +176,24 @@ private:
     // runs out or an iteration is stable.
     sequence<step_event> run_sequence(compiled_stmt const& st, int top, int count);
 
-    // The whole grid stack, for sequence stability.
+    // The whole grid stack, for sequence stability and resets.
     struct stack_state {
         int rows{0}, cols{0};
         std::vector<std::vector<int64_t>> cells;
     };
     stack_state capture() const;
+    // Put the stack back as captured: dimensions and every cell (section 6.10).
+    void restore(stack_state const& s);
+    // One iteration of a sequence body: its attempts, until one runs the body
+    // through (section 6.10). `depth` is the number of frames above the body's;
+    // `top` the entry-body statement applying it, -1 when the body is the
+    // entry's (each statement is then its own). `mine` is the frame of
+    // arguments the body reads; `start` the iteration's start state when the
+    // body holds a reset (null: none).
+    sequence<step_event> run_iteration(std::vector<compiled_stmt> const& body, size_t depth,
+                                       int it, int cap, int top,
+                                       std::vector<long long> const* mine,
+                                       stack_state const* start);
     // The begin event of the statement the frames now point at.
     step_event begin_event(int top) {
         if (observe_) { highlights_.clear(); bindings_.clear(); }   // nothing matched yet

@@ -312,6 +312,12 @@ std::string stmt_desc(program_stmt const& s) {
         }
         return d + ")";
     }
+    if (s.what == program_stmt::kind::reset) {
+        std::string d = "reset";
+        if (s.count) d += "(" + expr_brief(*s.count) + ")";
+        if (s.guard) d += "  when (...)";
+        return d;
+    }
     std::string p = mode_name(s.mode);
     if (s.count) {
         p += "(" + expr_brief(*s.count) + (s.count_percent ? "%)" : ")");
@@ -328,6 +334,7 @@ char const* stmt_icon(program_stmt const& s, compiled_stmt const& cs) {
         return cs.seq_id >= 0 ? phosphor::PH_LIST_NUMBERS   // a sequence
              : s.mode == ls::apply_mode::place ? phosphor::PH_MAP_PIN   // a rule at one cell
                               : phosphor::PH_LIGHTNING;     // a rule
+    if (s.what == program_stmt::kind::reset) return phosphor::PH_ARROW_COUNTER_CLOCKWISE;
     // Operation calls: icon per operation name.
     if (s.op_name == "resize")  return phosphor::PH_FRAME_CORNERS;
     if (s.op_name == "upscale") return phosphor::PH_MAGNIFYING_GLASS_PLUS;
@@ -603,7 +610,9 @@ leaf_at(script const& sc, std::vector<stmt_frame> const& frames, std::string& tr
         if (!trail.empty()) trail += " > ";
         trail += sc.meta.sequences[(size_t)sid].name;
         if (frames[k + 1].iteration >= 0)
-            trail += " (iteration " + std::to_string(frames[k + 1].iteration + 1) + ")";
+            trail += " (iteration " + std::to_string(frames[k + 1].iteration + 1) +
+                     (frames[k + 1].attempt > 0
+                          ? ", attempt " + std::to_string(frames[k + 1].attempt + 1) : "") + ")";
         ast_list  = &sc.ast.sequences[(size_t)sid].stmts;
         meta_list = &sc.meta.sequences[(size_t)sid].stmts;
     }
@@ -816,6 +825,10 @@ struct program_tree {
                     ImGui::TextDisabled("iteration %d / %d", it, f.iterations);
                 else
                     ImGui::TextDisabled("iteration %d", it);
+                if (f.attempt > 0) {   // resets have restarted this iteration
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("attempt %d", f.attempt + 1);
+                }
             }
             if (indent > 0.f) ImGui::Unindent(indent);
 
@@ -864,7 +877,8 @@ void draw_program_window(script& sc, debug_run const& run) {
     bool follow = path.size() != last_path.size();
     for (size_t k = 0; !follow && k < path.size(); ++k)
         follow = path[k].index != last_path[k].index ||
-                 path[k].iteration != last_path[k].iteration;
+                 path[k].iteration != last_path[k].iteration ||
+                 path[k].attempt != last_path[k].attempt;
     last_path = path;
     if (follow) sc.selected.clear();   // the run moved: the Rule window follows it again
 

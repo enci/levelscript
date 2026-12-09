@@ -162,6 +162,12 @@ const cases = [
     ['sequence main {\n    scatter(3) <rotation=all> {▮', { kind: 'ruleBody', start: true, guard: false }],
     ['sequence main {\n    settle { g[F] => g[W] }\n    ▮', { kind: 'statement', guard: true }],
     ['sequence main {\n    settle(k - ▮', { kind: 'expr', grids: false, pos: false, nodes: false, globals: true }],
+    // reset: an optional count, then its required guard
+    ['sequence main {\n    reset ▮', { kind: 'resetGuard' }],
+    ['sequence main {\n    reset(20) ▮', { kind: 'resetGuard' }],
+    ['sequence main {\n    reset(k * ▮', { kind: 'expr', grids: false, pos: false, nodes: false, globals: true }],
+    ['sequence main {\n    reset(3) when (▮', { kind: 'expr', grids: false, pos: false, nodes: false, globals: true }],
+    ['sequence main {\n    reset(3) when (count(g[F]) < 2)\n    ▮', { kind: 'statement', guard: false }],
     ['sequence main {\n    mirror(▮', { kind: 'opArg', op: 'mirror', index: 0, used: [] }],
     ['sequence main {\n    path(from=a, ▮', { kind: 'opArg', op: 'path', index: 1, used: ['from'] }],
     ['sequence main {\n    path(into=▮', { kind: 'opValue', op: 'path', param: 'into' }],

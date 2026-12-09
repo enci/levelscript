@@ -285,7 +285,9 @@ struct arg_eval {
 };
 
 struct compiled_stmt {
-    enum class kind { op_call, apply } what{kind::apply};
+    // reset: restart the enclosing sequence's iteration when `guard` holds,
+    // at most `count` times per iteration (-1 = unbounded); section 6.10
+    enum class kind { op_call, apply, reset } what{kind::apply};
     source_loc  loc;
     compiled_op op;                       // op_call
     apply_mode  mode{apply_mode::everywhere};   // how many applications, and what each sees
@@ -311,6 +313,9 @@ struct compiled_sequence {
     std::string                name;
     source_loc                 loc;   // its declaration, for warnings
     std::vector<compiled_stmt> stmts;
+    // Its body holds a `reset`: every iteration keeps its start state to
+    // restore (section 10.7).
+    bool                       has_reset{false};
     // As an entry: its parameters' defaults, in signature order (section
     // 5.14). A parameter without a default makes it an invalid entry.
     int                        nslots{0};

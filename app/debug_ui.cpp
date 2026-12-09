@@ -365,7 +365,9 @@ static bool same_frames(std::vector<stmt_frame> const& a, std::vector<stmt_frame
                         size_t n) {
     if (a.size() < n || b.size() < n) return false;
     for (size_t k = 0; k < n; ++k)
-        if (a[k].index != b[k].index || a[k].iteration != b[k].iteration) return false;
+        if (a[k].index != b[k].index || a[k].iteration != b[k].iteration ||
+            a[k].attempt != b[k].attempt)
+            return false;
     return true;
 }
 

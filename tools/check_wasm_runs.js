@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Runs every sample program (tests/golden/programs) and graph golden
-// (tests/golden/graphs) through the WASM build (the one the website uses) and compares
+// Runs every sample program (tests/golden/programs), graph golden
+// (tests/golden/graphs) and control-flow golden (tests/golden/control) through the WASM build (the one the website uses) and compares
 // the result with its golden .expected, the same text `levelscript` prints.
 // Guards the "live" demos against drifting from the native implementation.
 //
@@ -31,8 +31,9 @@ function format(level) {
 
 (async () => {
   const m = await createLsModule();
-  // the sample programs, and the graph goldens, which pin the newest draw rules
-  const dirs = ['programs', 'graphs'].map(d => path.join(ROOT, 'tests', 'golden', d));
+  // the sample programs, the graph goldens, which pin the newest draw rules, and
+  // the control goldens, which pin resets (restore, retries, draws after a retry)
+  const dirs = ['programs', 'graphs', 'control'].map(d => path.join(ROOT, 'tests', 'golden', d));
   let failed = 0, checked = 0;
   for (const dir of dirs)
   for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.lvs')).sort()) {

@@ -1,0 +1,15 @@
+// @seed=42
+// reset (section 6.10): generate and test inside one seed. Each attempt
+// scatters a random number of walls; the reset starts the body over until
+// the level keeps at least 30 floor cells. The PRNG is not rewound, so each
+// attempt differs from the last.
+// @expect grid level count(floor) >= 30
+// @expect grid level count(wall) <= 10
+tag geo { floor, wall }
+layers { level: grid of geo }
+sequence main {
+    resize(8, 5)
+    everywhere { level[.] => level[floor] }
+    scatter(random(4, 30)) { level[floor] => level[wall] }
+    reset(50) when (count(level[floor]) < 30)   // too many walls: try again
+}

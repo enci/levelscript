@@ -72,7 +72,7 @@
     },
     "keyword": {
       "name": "keyword.control.levelscript",
-      "match": "\\b(use|tag|layers|grid|graph|of|number|rule|sequence|params|where|when|any|all|ordered|once|scatter|everywhere|grow|settle|symmetry|rotation|weight|is|none|horizontal|vertical|nodes|edges)\\b"
+      "match": "\\b(use|tag|layers|grid|graph|of|number|rule|sequence|params|where|when|any|all|ordered|once|scatter|everywhere|grow|settle|reset|symmetry|rotation|weight|is|none|horizontal|vertical|nodes|edges)\\b"
     },
     "place-mode": {
       "comment": "place(x, y): a mode at a statement's start; elsewhere 'place' is a name",

@@ -15,6 +15,7 @@ add_executable(ls_tests
     test_graph_reads.cpp
     test_parameters.cpp
     test_place.cpp
+    test_reset.cpp
 )
 
 target_link_libraries(ls_tests PRIVATE ls_lib Catch2::Catch2WithMain)

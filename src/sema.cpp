@@ -2831,6 +2831,12 @@ struct analyzer {
         }
     }
 
+    static bool holds_reset(std::vector<compiled_stmt> const& stmts) {
+        for (auto const& st : stmts)
+            if (st.what == compiled_stmt::kind::reset) return true;
+        return false;
+    }
+
     // Compile one statement list. `where` names the enclosing sequence for
     // diagnostics ("" = the program).
     void compile_stmts(std::vector<program_stmt> const& in,
@@ -2842,6 +2848,14 @@ struct analyzer {
             if (s.what == program_stmt::kind::op_call) {
                 cs.what = compiled_stmt::kind::op_call;
                 if (!compile_op_call(s, cs.op)) continue;
+            } else if (s.what == program_stmt::kind::reset) {
+                // Check 69: an unguarded reset only exhausts its bound.
+                cs.what = compiled_stmt::kind::reset;
+                if (!s.guard)
+                    error(s.loc, "'reset' needs a 'when' guard, e.g. 'reset(20) when (count(g[a]) < 5)'; "
+                          "without one it restarts every attempt until its retries run out" + ctx);
+                // Check 21: its count of retries is a statement-scope number.
+                if (s.count) cs.count = stmt_number(*s.count, "the count of 'reset' must be a number" + ctx);
             } else {
                 cs.what = compiled_stmt::kind::apply;
                 cs.mode = s.mode;
@@ -3153,6 +3167,7 @@ struct analyzer {
         cs.name = sq.name.text;
         cs.nslots = sig.nslots;
         compile_stmts(sq.stmts, cs.stmts, sq.name.text);
+        cs.has_reset = holds_reset(cs.stmts);
         env_ = saved_env;
         inst_ = saved_inst;
         seq_in_progress_.erase(key);
@@ -3387,6 +3402,7 @@ struct analyzer {
             env_ = sig.present ? &b : nullptr;
             if (!sig.has_grids) check_defaults(sig, b);
             compile_stmts(sq.stmts, cs.stmts, sq.name.text);
+            cs.has_reset = holds_reset(cs.stmts);
             cs.nslots = sig.nslots;
             if (missing.empty())
                 for (size_t k = 0; k < sig.params.size(); ++k) {

@@ -198,6 +198,7 @@ static int profile_run(std::string const& source, std::string const& name,
         std::string where = st->loc.mod == mods.root ? std::to_string(st->loc.line)
             : mods.names[(size_t)st->loc.mod] + ":" + std::to_string(st->loc.line);
         if (st->what == ls::program_stmt::kind::op_call) return where + "  " + st->op_name + "(...)";
+        if (st->what == ls::program_stmt::kind::reset) return where + "  reset";
         return where + "  " + ls::mode_name(st->mode)
              + (st->inline_rule ? std::string(" { ... }") : " " + st->rule_name.text);
     };

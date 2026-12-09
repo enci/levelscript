@@ -165,6 +165,11 @@ struct printer {
             line("(op " + s.op_name + args_str(s.op_args) + guard + at(s.loc) + ")");
             return;
         }
+        if (s.what == program_stmt::kind::reset) {
+            line(std::string("(reset") + (s.count ? " (count " + expr_str(*s.count) + ")" : "") +
+                 guard + at(s.loc) + ")");
+            return;
+        }
         std::string head = mode_name(s.mode);
         if (s.count)
             head += std::string(s.count_percent ? " (percent " : " (count ") + expr_str(*s.count) + ")";

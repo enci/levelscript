@@ -176,11 +176,14 @@ struct var_binding {
 /// its enclosing list (the entry's body, or a nested sequence body);
 /// `iteration` is the 0-based iteration of the enclosing sequence
 /// application (always 0 for frame 0 - the entry runs once); `iterations`
-/// is that application's evaluated count, -1 when it runs until stable.
+/// is that application's evaluated count, -1 when it runs until stable;
+/// `attempt` is the 0-based attempt of that iteration - the number of resets
+/// fired in it so far (spec 6.10).
 struct stmt_frame {
     int index;
     int iteration;
     int iterations;
+    int attempt{0};
 };
 
 class run {

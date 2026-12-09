@@ -442,33 +442,73 @@ sequence<step_event> machine::run() {
     args_ = &entry_frame;
     for (auto const& a : entry.entry_args) entry_frame[(size_t)a.slot] = eval(a.expr, 0, 0);
 
-    auto const& body = entry.stmts;
-    for (int si = 0; si < (int)body.size(); ++si) {
-        auto const& st = body[(size_t)si];
-        frames_.assign(1, frame{si, 0, 1});
-        bool seq = st.what == compiled_stmt::kind::apply && st.seq_id >= 0;
+    // A reset in the entry's body restarts the run from the empty stack.
+    stack_state start;
+    if (entry.has_reset) start = capture();
+    auto sub = run_iteration(entry.stmts, 0, 0, 1, -1, &entry_frame,
+                             entry.has_reset ? &start : nullptr);
+    while (sub.next()) co_yield sub.value();
+}
 
+sequence<step_event> machine::run_iteration(std::vector<compiled_stmt> const& body, size_t depth,
+                                            int it, int cap, int top,
+                                            std::vector<long long> const* mine,
+                                            stack_state const* start) {
+    std::vector<int> fired(body.size(), 0);   // per reset; per iteration, not per attempt
+    int attempt = 0;
+    for (int j = 0; j < (int)body.size(); ++j) {
+        auto const& bs = body[(size_t)j];
+        int t = top < 0 ? j : top;
+        frames_.resize(depth);
+        frames_.push_back(frame{j, it, cap, attempt});
+
+        if (bs.what == compiled_stmt::kind::reset) {
+            // A false guard passes the reset; it is a step only when it fires.
+            if (bs.guard >= 0 && eval(bs.guard, 0, 0) == 0) {
+                co_yield step_event{step_event::kind::statement, t};
+                continue;
+            }
+            int n = eval_count(bs);   // after the guard, like any count; -1 = unbounded
+            if (n >= 0 && fired[(size_t)j] >= n) {
+                warn("reset(" + std::to_string(n) + ") has used its " + std::to_string(n) +
+                     (n == 1 ? " retry" : " retries") + " in this iteration and its guard "
+                     "still holds; continuing with the last attempt");
+                co_yield step_event{step_event::kind::statement, t};
+                continue;
+            }
+            co_yield begin_event(t);
+            ++fired[(size_t)j];
+            ++attempt;
+            if (start) restore(*start);   // the PRNG runs on, so the next attempt differs
+            args_ = mine;
+            frames_.back().attempt = attempt;
+            co_yield step_event{step_event::kind::statement, t};
+            j = -1;   // the body again, from its first statement
+            continue;
+        }
+
+        bool seq = bs.what == compiled_stmt::kind::apply && bs.seq_id >= 0;
         // A false `when` guard skips the statement in full. A skipped
         // leaf still yields its boundary so progress advances; applying a
         // sequence is never a step of its own.
-        if (st.guard >= 0 && eval(st.guard, 0, 0) == 0) {
-            if (!seq) co_yield step_event{step_event::kind::statement, si};
+        if (bs.guard >= 0 && eval(bs.guard, 0, 0) == 0) {   // once per attempt
+            if (!seq) co_yield step_event{step_event::kind::statement, t};
             continue;
         }
-        int count = eval_count(st);
-        std::vector<long long> frame = eval_frame(st);
-        co_yield begin_event(si);
-        if (st.new_frame) args_ = &frame;
+        int n = eval_count(bs);   // after the guard
+        std::vector<long long> frame = eval_frame(bs);   // then the arguments
+        co_yield begin_event(t);
+        if (bs.new_frame) args_ = &frame;
         if (seq) {
-            auto sub = run_sequence(st, si, count);
+            auto sub = run_sequence(bs, t, n);
             while (sub.next()) co_yield sub.value();
-            args_ = &entry_frame;
+            args_ = mine;
             continue;
         }
-        auto sub = run_leaf(st, si, count);
+        auto sub = run_leaf(bs, t, n);
         while (sub.next()) co_yield sub.value();
-        args_ = &entry_frame;
-        co_yield step_event{step_event::kind::statement, si};
+        args_ = mine;
+        co_yield step_event{step_event::kind::statement, t};
     }
 }
 
@@ -581,39 +621,21 @@ sequence<step_event> machine::run_leaf(compiled_stmt const& st, int top, int cou
 // stable one; `settle` = until one is stable. Body statements run exactly as in
 // the program; the frames record where each step happened.
 sequence<step_event> machine::run_sequence(compiled_stmt const& st, int top, int count) {
-    auto const& body = applied(st).stmts;
+    auto const& seq = applied(st);
     auto const* mine = args_;   // this application's frame, which its body reads
     int cap = st.mode == apply_mode::once ? 1 : count;   // -1 = fixpoint
     size_t depth = frames_.size();
     for (int it = 0; cap < 0 || it < cap; ++it) {
         bool check = cap != 1;   // `once S` never needs the comparison
+        // The iteration's start state: what stability compares against and
+        // what a reset restores - one copy serves both (section 10.7).
         stack_state start;
-        if (check) start = capture();
-        for (int j = 0; j < (int)body.size(); ++j) {
-            auto const& bs = body[j];
-            frames_.resize(depth);
-            frames_.push_back(frame{j, it, cap});
-            bool seq = bs.what == compiled_stmt::kind::apply && bs.seq_id >= 0;
-            if (bs.guard >= 0 && eval(bs.guard, 0, 0) == 0) {   // once per iteration
-                if (!seq) co_yield step_event{step_event::kind::statement, top};
-                continue;
-            }
-            int n = eval_count(bs);   // after the guard, once per iteration
-            std::vector<long long> frame = eval_frame(bs);   // then the arguments
-            co_yield begin_event(top);
-            if (bs.new_frame) args_ = &frame;
-            if (seq) {
-                auto sub = run_sequence(bs, top, n);
-                while (sub.next()) co_yield sub.value();
-                args_ = mine;
-                continue;
-            }
-            auto sub = run_leaf(bs, top, n);
-            while (sub.next()) co_yield sub.value();
-            args_ = mine;
-            co_yield step_event{step_event::kind::statement, top};
-        }
+        if (check || seq.has_reset) start = capture();
+        auto sub = run_iteration(seq.stmts, depth, it, cap, top, mine,
+                                 seq.has_reset ? &start : nullptr);
+        while (sub.next()) co_yield sub.value();
         frames_.resize(depth);
+        // only the attempt that ran the body through is judged
         if (check && unchanged_since(start)) break;
     }
 }
@@ -623,6 +645,20 @@ machine::stack_state machine::capture() const {
     s.cells.reserve(grids_.size());
     for (auto const& g : grids_) s.cells.push_back(g.front);
     return s;
+}
+
+void machine::restore(stack_state const& s) {
+    rows_ = s.rows;
+    cols_ = s.cols;
+    for (size_t i = 0; i < grids_.size(); ++i) {
+        auto& g = grids_[i];
+        g.rows = s.rows;
+        g.cols = s.cols;
+        g.front = s.cells[i];
+        g.back.assign(g.front.size(), g.empty_raw());
+        g.written = false;
+        ++g.version;   // graph, selection and count caches re-derive
+    }
 }
 
 // Stability compares states, not writes: dimensions plus every cell of every

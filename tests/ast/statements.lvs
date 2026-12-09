@@ -52,3 +52,11 @@ sequence delimited { resize(4, 4) everywhere r once r
   everywhere r
     when (1 == 1)
 }
+
+// reset: an optional count of retries; the guard is checked in sema
+sequence resets {
+    everywhere fill
+    reset when (count(g[a]) < 3)
+    reset(20) when (n > 0)
+    reset(width * 2)
+}

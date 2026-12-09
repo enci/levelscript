@@ -115,3 +115,8 @@
   (once r)
   (op path (arg from a) (arg to a) (arg into g) (arg write a))
   (everywhere r (when (== 1 1))))
+(sequence resets
+  (everywhere fill)
+  (reset (when (< (call count (selector g a)) 3)))
+  (reset (count 20) (when (> n 0)))
+  (reset (count (* width 2))))

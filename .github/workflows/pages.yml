@@ -13,6 +13,7 @@ on:
       - "samples/**"
       - "tests/golden/programs/**"
       - "tests/golden/graphs/**"
+      - "tests/golden/control/**"
       - "tools/build_site_data.py"
       - "tools/check_wasm_runs.js"
       - "web/**"

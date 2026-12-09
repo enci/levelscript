@@ -1,0 +1,20 @@
+// @seed=7
+// A reset restarts the innermost sequence's iteration only: `room` retries
+// its own placement, and the walls `main` drew before it stay. Under
+// `settle(3)`, each iteration has its own retries. The guard draws, so a
+// failed attempt consumes draws and the next one lands elsewhere.
+// @expect grid level count(wall) == 8
+// @expect grid level count(room) == 12
+tag geo { floor, wall, room }
+layers { level: grid of geo }
+sequence room {
+    once { level[floor floor, floor floor] => level[room room, room room] }
+    reset(20) when (random(0, 2) > 0)   // keep one placement in three
+}
+sequence main {
+    resize(8, 4)
+    everywhere { level[.] => level[floor] }
+    place(0, 0) { level[floor floor floor floor floor floor floor floor] =>
+                  level[wall wall wall wall wall wall wall wall] }
+    settle(3) room
+}

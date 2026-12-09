@@ -219,7 +219,8 @@ struct debug_run {
         bool same = s == counted_stmt && st.size() == counted_stack.size();
         for (size_t k = 0; same && k < st.size(); ++k)
             same = st[k].index == counted_stack[k].index &&
-                   st[k].iteration == counted_stack[k].iteration;
+                   st[k].iteration == counted_stack[k].iteration &&
+                   st[k].attempt == counted_stack[k].attempt;
         if (gen.at_statement_begin()) { left = std::move(entered); entered = st; }
         if (!same) { counted_stmt = s; counted_stack = std::move(st); apps_in_stmt = 0; }
         if (app) {

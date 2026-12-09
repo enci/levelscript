@@ -1185,6 +1185,20 @@ struct parser {
         parse_target(s);
     }
 
+    // reset_stmt ::= 'reset' ( '(' expr ')' )?   - the guard is checked in sema (check 69)
+    void parse_reset(program_stmt& s) {
+        eat();   // reset
+        s.what = program_stmt::kind::reset;
+        if (accept(token_type::lparen)) {
+            s.count = parse_expr();
+            if (at(token_type::percent)) {
+                error_at(peek(), "a reset's count is a number of retries; only 'scatter' takes a percentage");
+                eat();
+            }
+            expect(token_type::rparen, "')'");
+        }
+    }
+
     void parse_target(program_stmt& s) {
         if (at(token_type::lbrace) || at(token_type::lt) || at_old_attrs()) {   // an inline rule
             auto r = std::make_unique<rule_decl>();
@@ -1241,6 +1255,8 @@ struct parser {
                 parse_apply(s);
             } else if (at_place()) {
                 parse_place(s);
+            } else if (at(token_type::kw_reset)) {
+                parse_reset(s);
             } else if (at(token_type::ident) && peek(1).is(token_type::lparen)) {
                 parse_op_call(s);
             } else {

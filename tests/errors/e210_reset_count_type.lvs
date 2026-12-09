@@ -1,0 +1,6 @@
+// E210: the count of a reset is a number of retries, a statement-scope count (section 6.10, check 21).
+// @expect error
+// @expect stderr-contains the count of 'reset' must be a number
+tag geo { floor }
+layers { level: grid of geo }
+sequence main { resize(3, 3) reset(width > 2) when (width > 2) }

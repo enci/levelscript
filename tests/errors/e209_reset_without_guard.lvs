@@ -1,0 +1,6 @@
+// E209: a reset needs a 'when' guard; without one it only exhausts its bound (section 6.10, check 69).
+// @expect error
+// @expect stderr-contains 'reset' needs a 'when' guard
+tag geo { floor }
+layers { level: grid of geo }
+sequence main { resize(3, 3) everywhere { level[.] => level[floor] } reset(5) }
