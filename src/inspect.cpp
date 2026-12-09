@@ -55,14 +55,75 @@ int mask_slot(compiled const& prog, int tid, std::string const& name) {
     return u < 0 ? -1 : (int)prog.tag_values[(size_t)tid].size() + u;
 }
 
+// A stable palette slot (0..11) for a name: FNV-1a, so a variable keeps its
+// color from run to run and in every editor.
+int hash_slot(std::string_view name) {
+    unsigned h = 2166136261u;
+    for (char c : name) h = (h ^ (unsigned char)c) * 16777619u;
+    return (int)(h % 12u);
+}
+
+// A variable's name without its '?'.
+std::string_view var_name(std::string_view s) {
+    return !s.empty() && s[0] == '?' ? s.substr(1) : s;
+}
+
+// The pattern variables a sub-rule binds: `?v` cells (bare or inside a
+// computed cell) and graph-block nodes, without the '?'.
+std::vector<std::string> pair_variables(rule_pair const& pr) {
+    std::vector<std::string> vars;
+    auto add = [&](std::string_view n) {
+        for (auto const& v : vars) if (v == n) return;
+        vars.emplace_back(n);
+    };
+    auto walk = [&](auto& self, expr const& e) -> void {
+        if (e.kind == expr_kind::variable) add(var_name(e.ident));
+        for (auto const& a : e.args) self(self, *a);
+    };
+    for (auto const& p : pr.lhs)
+        for (auto const& row : p.cells)
+            for (auto const& c : row) walk(walk, *c);
+    if (pr.is_graph)
+        for (auto const& it : pr.block.items) {
+            add(var_name(it.a.text));
+            if (it.what == graph_item::kind::edge) add(var_name(it.b.text));
+        }
+    return vars;
+}
+
+// The hash key of a computed cell: the first variable it reads or binds, so
+// `?c` and `(c + 20)` share a color; failing that, the names and numbers it
+// is made of, so the same computation reads the same everywhere.
+std::string computed_key(expr const& e, std::vector<std::string> const& vars) {
+    std::string first, all;
+    auto walk = [&](auto& self, expr const& x) -> void {
+        if (x.kind == expr_kind::variable || x.kind == expr_kind::ident) {
+            std::string_view n = var_name(x.ident);
+            if (first.empty())
+                for (auto const& v : vars) if (v == n) { first = v; break; }
+            all += n;
+            all += ' ';
+        } else if (x.kind == expr_kind::int_lit) {
+            all += std::to_string(x.int_val) + ' ';
+        } else if (x.kind == expr_kind::call) {
+            all += x.ident + "( ";
+        }
+        for (auto const& a : x.args) self(self, *a);
+    };
+    walk(walk, e);
+    return first.empty() ? "()" + all : first;
+}
+
 // One colorable occurrence in a pattern cell — what the colored-pattern
 // decorations paint. tag >= 0: a tag value or named mask (value = palette slot);
-// -1: '*'; -2: '.'; -3: a number-grid literal (value = the number).
-// `tid` is the cell's tagset (-1: a number grid). Paints a bare cell; '!'
-// and '|' are painted through to their atoms, and a parenthesized cell is
-// not painted.
+// -1: '*'; -2: '.'; -3: a number-grid literal (value = the number);
+// -4: a hashed cell (value = a palette slot from a name): a `?v` binding, a
+// computed `( ... )` cell, a name the grid's tagset does not know, or any
+// name in a grid that does not resolve. Every cell paints: '!' and '|' are
+// painted through to their atoms.
+// `tid` is the cell's tagset (-1: a number grid or none).
 void emit_cell_tokens(std::string& o, comma_list& cl, compiled const& prog, int tid,
-                      expr const& cell) {
+                      std::vector<std::string> const& vars, expr const& cell) {
     auto paint = [&](auto& self, expr const& e) -> void {
         auto token = [&](int tag, long long value) {
             cl.next();
@@ -77,28 +138,29 @@ void emit_cell_tokens(std::string& o, comma_list& cl, compiled const& prog, int 
         case expr_kind::bit_or:
             for (auto const& a : e.args) self(self, *a);
             return;
+        case expr_kind::variable:  token(-4, hash_slot(var_name(e.ident))); return;
         case expr_kind::ident: {
-            if (tid < 0) return;
-            int vid = prog.value_id(tid, e.ident);
-            if (vid < 0) vid = mask_slot(prog, tid, e.ident);
-            if (vid >= 0) token(tid, vid);   // unknown names stay unpainted
+            int vid = tid < 0 ? -1 : prog.value_id(tid, e.ident);
+            if (tid >= 0 && vid < 0) vid = mask_slot(prog, tid, e.ident);
+            if (vid >= 0) token(tid, vid);
+            else token(-4, hash_slot(e.ident));
             return;
         }
-        default:
+        default:   // a computed cell
+            token(-4, hash_slot(computed_key(e, vars)));
             return;
         }
     };
     paint(paint, cell);
 }
 
-void emit_pattern_tokens(std::string& o, comma_list& cl,
-                         compiled const& prog, pattern const& p) {
-    if (p.is_where) return;
-    int gid = prog.layer_id(p.grid.text);
-    if (gid < 0) return;
-    int tid = prog.layers[gid].tag_id;   // -1: number grid
+void emit_pattern_tokens(std::string& o, comma_list& cl, compiled const& prog,
+                         std::vector<std::string> const& vars, pattern const& p) {
+    int gid = p.is_where ? -1 : prog.layer_id(p.grid.text);
+    int tid = gid < 0 ? -1 : prog.layers[gid].tag_id;   // -1: number grid, `where`, unresolved
     for (auto const& row : p.cells)
-        for (auto const& c : row) emit_cell_tokens(o, cl, prog, tid, *c);
+        for (auto const& c : row)
+            if (c) emit_cell_tokens(o, cl, prog, tid, vars, *c);
 }
 
 // A pattern head as a hover/definition reference: a grid ("layer") or a graph.
@@ -319,7 +381,8 @@ std::string inspect_json(std::string const& source, std::string const& name,
     {
         comma_list cl{o};
         for_each_root_pair(*ast, mods.root, [&](rule_pair const& pr) {
-            for_each_pattern(pr, [&](pattern const& p) { emit_pattern_tokens(o, cl, prog, p); });
+            auto vars = pair_variables(pr);
+            for_each_pattern(pr, [&](pattern const& p) { emit_pattern_tokens(o, cl, prog, vars, p); });
         });
     }
     o += "]";

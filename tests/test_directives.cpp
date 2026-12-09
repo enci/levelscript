@@ -164,6 +164,41 @@ TEST_CASE("directives: @view and @tileset attach to grids") {
                 "ambiguous: 2 grids"));
 }
 
+TEST_CASE("directives: @view attaches to graphs") {
+    auto d = read("tag t { a, b }\n"
+                  "layers {\n"
+                  "    level: grid of t\n"
+                  "    rooms: graph of level   // @view=regions\n"
+                  "    // @view=nodes\n"
+                  "    doors: graph of level\n"
+                  "    algo:  graph of level   // @view=hidden\n"
+                  "}\n");
+    CHECK(d.warnings.all.empty());
+    CHECK(d.find("view", directive_target::layer, "", "rooms")->value == "regions");
+    CHECK(d.find("view", directive_target::layer, "", "doors")->value == "nodes");
+    CHECK(d.find("view", directive_target::layer, "", "algo")->value == "hidden");
+    // a graph takes its own views, and no tileset
+    char const* head = "tag t { a }\nlayers {\n g: grid of t\n m: graph of g ";
+    auto bad = read(std::string(head) + "// @view=fill\n}\n");
+    CHECK(warns(bad, "'@view' on a graph takes nodes, regions or hidden, got 'fill'"));
+    CHECK(!bad.find("view", directive_target::layer, "", "m"));
+    CHECK(warns(read(std::string(head) + "// @tileset=dungeon\n}\n"),
+                "'@tileset' is for a grid, and 'm' is a graph"));
+    // and a grid none of a graph's
+    CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t // @view=nodes\n}\n"),
+                "'@view' takes fill, shape, corner, text, border, ramp, tiles or hidden, got 'nodes'"));
+}
+
+TEST_CASE("directives: @preview sets the file's starting view") {
+    CHECK(read("tag t { a }\n").preview() == "");
+    CHECK(read("// @preview=stack\ntag t { a }\n").preview() == "stack");
+    CHECK(read("// @seed=3 @preview=flat\ntag t { a }\n").preview() == "flat");
+    auto d = read("// @preview=iso\ntag t { a }\n");
+    CHECK(warns(d, "'@preview' takes flat or stack, got 'iso'"));
+    CHECK(d.preview() == "");
+    CHECK(warns(read("tag t { a } // @preview=stack\n"), "must be on its own line"));
+}
+
 TEST_CASE("directives: a @view that does not suit its grid warns") {
     CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t // @view=ramp\n}\n"),
                 "'@view=ramp' is for a grid of number"));

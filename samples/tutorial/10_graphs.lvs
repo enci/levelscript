@@ -1,13 +1,9 @@
-// Pattern variables and when. '?a' in a pattern captures whatever
-// value the cell holds, so a rule can say "two neighboring cells of different
-// zones" without naming any zone. Walls go between the zones, and doors into
-// the walls they share.
-//
-// A guard 'when (...)' is the other kind of condition. Where a 'where' cell is
-// one condition per cell, reading the layers at its own position, a guard is
-// one condition for the whole match. It has no cell of its own, so it cannot
-// read a layer or 'x' and 'y'. It reads the rule's variables instead, which
-// is how it relates cells to each other: 'when (a != b)'.
+// Graphs are a way to represent relationships between cells in a grid.
+// A graph is made of nodes and edges, where each node is defined as a region of
+// cells in the grid, and an edge created between two nodes when they are connected
+// by edge cells. In this example, the graph is built from nodes that are regions
+// of floor cells, and edges are door cells.
+// @preview=stack
 
 tag geometry {
     W   // @name=wall
@@ -18,7 +14,8 @@ tag geometry {
 layers {
     zones: grid of number     // @view=border
     level: grid of geometry   // @view=fill
-    level_graph: graph of level
+    level_graph: graph of level(nodes=F, edges=D)	// @view=regions
+//  ^- name               ^- a grid   ^- tags -^       ^- regions/nodes/hidden
 }
 
 // '?a' and '?b' bind the zone ids of two neighboring cells. A binding cell
@@ -63,7 +60,7 @@ sequence main {
     resize(40, 30)
     bsp(into=zones, min=5, max=12)  // @hold=10
     everywhere wall_between         // @hold=10
-    everywhere fill_F
+    everywhere fill_F               
     pad(1)                          // an empty ring around every grid
     everywhere fill_wall            // @hold=10
     scatter(16) door

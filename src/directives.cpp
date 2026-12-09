@@ -27,15 +27,23 @@ key_spec const keys[] = {
     {"color",   directive_target::tag_value, value_kind::color,   "tag value", "tag values"},
     {"speed",   directive_target::statement, value_kind::signed_integer, "statement", "statements"},
     {"hold",    directive_target::statement, value_kind::integer, "statement", "statements"},
-    {"view",    directive_target::layer,     value_kind::ident,   "grid", "grids"},
+    {"view",    directive_target::layer,     value_kind::ident,   "grid or graph", "grids or graphs"},
     {"tileset", directive_target::layer,     value_kind::ident,   "grid", "grids"},
+    {"preview", directive_target::file,      value_kind::ident,   "the file", ""},
     {"expect",  directive_target::file,      value_kind::text,    "the file", ""},
     {"param",   directive_target::file,      value_kind::text,    "the file", ""},
 };
 
-// The @view values (B.8)
+// The @view values of a grid (B.8), of a graph (B.10), and the @preview values (B.11)
 std::string_view const views[] = {"fill", "shape", "corner", "text", "border", "ramp", "tiles",
                                   "hidden"};
+std::string_view const graph_views[] = {"nodes", "regions", "hidden"};
+std::string_view const previews[] = {"flat", "stack"};
+
+template <size_t N>
+bool one_of(std::string_view const (&set)[N], std::string_view v) {
+    return std::find(std::begin(set), std::end(set), v) != std::end(set);
+}
 
 key_spec const* find_key(std::string_view k) {
     for (auto const& s : keys)
@@ -191,6 +199,11 @@ directive const* directive_set::find(std::string_view key, directive_target targ
     return nullptr;
 }
 
+std::string directive_set::preview() const {
+    if (auto d = find("preview", directive_target::file, "", "")) return d->value;
+    return "";
+}
+
 std::optional<uint64_t> directive_set::seed() const {
     if (auto d = find("seed", directive_target::file, "", "")) return d->number;
     return std::nullopt;
@@ -226,10 +239,11 @@ directive_set read_directives(module_closure const& mods) {
         for (int i = 0; i < (int)sq.stmts.size(); ++i)
             add(directive_target::statement, {sq.stmts[(size_t)i].loc, sq.name.text, "", i});
     std::map<std::string, bool> number_grid;   // grid -> whether it is a grid of number
+    std::map<std::string, bool> graph_layer;   // layer -> whether it is a graph
     for (auto const& l : ast.layers.layers) {
-        if (l.is_graph) continue;
         add(directive_target::layer, {l.name.loc, "", l.name.text});
-        number_grid[l.name.text] = l.type == "number";
+        number_grid[l.name.text] = !l.is_graph && l.type == "number";
+        graph_layer[l.name.text] = l.is_graph;
     }
 
     // (key, target identity) -> index into out.all, for "the last one applies"
@@ -298,10 +312,8 @@ directive_set read_directives(module_closure const& mods) {
                     warn(at + " takes a name, got '" + r.value + "'; ignored");
                     continue;
                 }
-                if (r.key == "view" &&
-                    std::find(std::begin(views), std::end(views), r.value) == std::end(views)) {
-                    warn(at + " takes fill, shape, corner, text, border, ramp, tiles or hidden, got '" +
-                         r.value + "'; ignored");
+                if (r.key == "preview" && !one_of(previews, r.value)) {
+                    warn(at + " takes flat or stack, got '" + r.value + "'; ignored");
                     continue;
                 }
             } else {
@@ -354,6 +366,23 @@ directive_set read_directives(module_closure const& mods) {
                 d.owner      = tgt.owner;
                 d.name       = tgt.name;
                 d.index      = tgt.index;
+                if (spec->target == directive_target::layer) {
+                    bool graph = graph_layer[d.name];
+                    if (r.key == "view" && graph && !one_of(graph_views, r.value)) {
+                        warn(at + " on a graph takes nodes, regions or hidden, got '" + r.value +
+                             "'; ignored");
+                        continue;
+                    }
+                    if (r.key == "view" && !graph && !one_of(views, r.value)) {
+                        warn(at + " takes fill, shape, corner, text, border, ramp, tiles or hidden, got '" +
+                             r.value + "'; ignored");
+                        continue;
+                    }
+                    if (r.key == "tileset" && graph) {
+                        warn(at + " is for a grid, and '" + d.name + "' is a graph; ignored");
+                        continue;
+                    }
+                }
             }
 
             auto id = std::make_tuple(d.key, c.mod, d.owner, d.name, d.index);

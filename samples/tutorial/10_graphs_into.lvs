@@ -1,12 +1,12 @@
-
-
-// tag room {
-// }
+// @preview=stack
 
 layers {
-    zones: grid of number     // @view=border
-    //level: grid of geometry   // @view=fill
-    zone_graph: graph of zones
+    zones: grid of number       // @view=border
+    zone_graph: graph of zones  // @view=nodes
+}
+
+params {    
+    min_zone_size: number = 80
 }
 
 rule merge_hubs {
@@ -24,18 +24,20 @@ rule merge_paths {
         ?b -- ?c
         ?c -- ?d
     }
-    when(!adjacent(a, d))
+    when(!adjacent(a, d) && !adjacent(a, c) && !adjacent(b, d)
+        && (a.size < min_zone_size) && (b.size < min_zone_size) && (c.size < min_zone_size) && (d.size < min_zone_size))
     => { all
         a.zones = (a.value)
         b.zones = (a.value)
-        c.
+        c.zones = (a.value)
+        d.zones = (a.value)
     }
 }
-
-
 
 sequence main {
     resize(40, 30)
     bsp(into=zones, min=5, max=12)  // @hold=10
-    grow(3) merge_hubs
+    //settle merge_hubs
+
+    settle merge_paths
 }

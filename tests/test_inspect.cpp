@@ -241,3 +241,25 @@ TEST_CASE("inspect: graph blocks in refs, tokens, and spans") {
     // the block folds
     CHECK(has(j, "{\"line\":7,\"col\":5,\"end_line\":7,\"end_col\":24}"));
 }
+
+TEST_CASE("inspect: variables, computed cells and where cells are colorable") {
+    std::string j = ls::inspect_json(R"(tag t { F, W }
+layers { g: grid of t  n: grid of number }
+rule r { g[F] n[?c] where[(x < 3)] => n[(c + 1)] }
+rule s { g[lava] => g[W] }
+sequence main { }
+)", "test.lvs");
+    INFO(j);
+    // `?c` and `(c + 1)` share the hashed slot of `c`
+    auto slot = [&](int line, int col, int len) {
+        std::string k = "{\"line\":" + std::to_string(line) + ",\"col\":" + std::to_string(col) +
+                        ",\"len\":" + std::to_string(len) + ",\"tag\":-4,\"value\":";
+        auto at = j.find(k);
+        return at == std::string::npos ? -1 : std::atoi(j.c_str() + at + k.size());
+    };
+    int c = slot(3, 17, 2);
+    CHECK(c >= 0);
+    CHECK(slot(3, 41, 7) == c);
+    CHECK(slot(3, 27, 7) >= 0);      // the `where` cell
+    CHECK(slot(4, 12, 4) >= 0);      // an unknown name still paints
+}
