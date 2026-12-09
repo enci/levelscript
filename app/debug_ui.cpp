@@ -394,6 +394,13 @@ static std::vector<layer_view> layer_views(script const& sc) {
     return project_config::views_of(sc.dirs, grids);
 }
 
+// The graph layers by name, for their starting overlays (spec B.10).
+static std::vector<std::string> graph_names(script const& sc) {
+    std::vector<std::string> out;
+    for (auto const& g : sc.meta.graphs) out.push_back(g.name);
+    return out;
+}
+
 // ── entry point ───────────────────────────────────────────────────────────────
 
 // The sidecar keeps param overrides as a diff against the script's @param
@@ -432,6 +439,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     project_config cfg = path.empty() ? project_config{}
                                       : project_config::load(path, sc.layer_names());
     cfg.apply_views(layer_views(sc));
+    cfg.apply_graph_views(sc.dirs, graph_names(sc));
     apply_tag_colors(cfg, sc);
     apply_params(cfg, sc);
     auto window_title = [&] {
@@ -672,6 +680,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         if (load_script(sc)) {   // an edited @view resets that grid's view
             cfg.sync_layers(sc.layer_names());
             cfg.apply_views(layer_views(sc));
+            cfg.apply_graph_views(sc.dirs, graph_names(sc));
             apply_tag_colors(cfg, sc);
         }
         if (!seed_locked) seed = make_seed();   // after the reload: an edited @seed
@@ -721,6 +730,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         load_script(sc);
         cfg = project_config::load(path, sc.layer_names());
         cfg.apply_views(layer_views(sc));
+        cfg.apply_graph_views(sc.dirs, graph_names(sc));
         apply_tag_colors(cfg, sc);
         apply_params(cfg, sc);
         if (!seed_locked) seed = make_seed();

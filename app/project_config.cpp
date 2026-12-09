@@ -159,6 +159,26 @@ std::vector<layer_view> project_config::views_of(directive_set const& dirs,
     return out;
 }
 
+// A graph's @view (spec B.10) gives its starting overlay: nodes and regions
+// show it (the overlay tints regions in either), hidden or none leaves it off.
+// A saved choice holds while the script keeps the @view it was made under.
+void project_config::apply_graph_views(directive_set const& dirs,
+                                       std::vector<std::string> const& graphs) {
+    graph_bases.clear();
+    for (auto const& name : graphs) {
+        auto d = dirs.find("view", directive_target::layer, "", name);
+        std::string view = d ? d->value : "";
+        bool base = view == "nodes" || view == "regions";
+        graph_bases[name] = { view, base };
+        auto it = graph_views.find(name);
+        if ((it == graph_views.end() ? std::string{} : it->second) == view) continue;
+        auto& v = shown_graphs;
+        v.erase(std::remove(v.begin(), v.end(), name), v.end());
+        if (base) v.push_back(name);
+        graph_views.erase(name);
+    }
+}
+
 void project_config::apply_views(std::vector<layer_view> const& views) {
     for (auto& lc : layers)
         for (auto const& v : views) {
@@ -224,6 +244,9 @@ project_config project_config::load(std::string const& ls_path,
             if (j.contains("graphs") && j["graphs"].is_array())
                 for (auto const& jg : j["graphs"])
                     if (jg.is_string()) cfg.shown_graphs.push_back(jg.get<std::string>());
+            if (j.contains("graph_views") && j["graph_views"].is_object())
+                for (auto const& [gname, jv] : j["graph_views"].items())
+                    if (jv.is_string()) cfg.graph_views[gname] = jv.get<std::string>();
             uint32_t bg;
             if (hex_to_color(jget(j, "grid_bg_color", std::string{}), bg))
                 cfg.grid_bg_color = bg;
@@ -350,7 +373,17 @@ void project_config::save(std::string const& ls_path) const {
         if (lc.corner  != def_layer.corner)  jl["corner"]  = corner_str(lc.corner);
         if (!jl.empty()) j["layers"][lc.name] = jl;
     }
-    if (!shown_graphs.empty()) j["graphs"] = shown_graphs;
+    // a graph's overlay where it differs from what its @view gives, with that @view
+    {
+        std::vector<std::string> shown;
+        for (auto const& g : shown_graphs) {
+            auto b = graph_bases.find(g);
+            if (b == graph_bases.end() || !b->second.shown) shown.push_back(g);
+        }
+        if (!shown.empty()) j["graphs"] = shown;
+        for (auto const& [g, b] : graph_bases)
+            if (graph_shown(g) != b.shown && !b.view.empty()) j["graph_views"][g] = b.view;
+    }
     for (auto const& [pname, v] : params)
         j["params"][pname] = v ? json(*v) : json(nullptr);
     for (auto const& [tname, vmap] : tag_colors)

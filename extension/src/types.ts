@@ -7,7 +7,8 @@ export interface Location {
 
 // tag >= 0: index into symbols.tags, value = palette slot (the tag's values
 // first, then its named masks); tag -1 '*', -2 '.', -3 a number-grid literal
-// (value = the number).
+// (value = the number), -4 a hashed cell: a `?v` binding, a computed `( )` cell
+// or an unknown name (value = a palette slot from its name).
 export interface DecorationSpan extends Location {
     tag: number;
     value: number;
@@ -47,7 +48,7 @@ export interface OutlineSymbol {
 
 // A tool directive (`// @key=value`, spec Appendix B), attached to its target.
 export interface Directive {
-    key: 'seed' | 'name' | 'color' | 'speed' | 'hold' | 'view' | 'tileset' | 'expect' | 'param' | string;
+    key: 'seed' | 'name' | 'color' | 'speed' | 'hold' | 'view' | 'tileset' | 'preview' | 'expect' | 'param' | string;
     value: string;   // as written
     loc: Location;
     target: {

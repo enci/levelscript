@@ -1,73 +1,154 @@
-// The "?": a glyph stamped by one rule, a cave carved in it
-tag shape { Q, P }                    // the hook, the dot
-// wall, rim, floor, gem
-tag geo   { W, R, F, G, rock = W|R, air = F|G }
-
-layers {
-    mask:  grid of shape     // @view=hidden
-    level: grid of geo       // @view=fill
-    back:  grid of number    // @view=tiles @tileset=platformer
-    tiles: grid of number    // @view=tiles @tileset=platformer
+// The "?": a glyph stamped by one rule, painted with the platformer tileset, plumbed by 'path'
+tag algo {
+    L   // @name=land  @color=#c47a4f
+    W   // @name=water  @color=#2bb8ee
+    A   // @name=air  @color=#dff3f2
+    PS  // @name=plumbing_source  @color=#1f6fb5
+    solid = L|PS
 }
 
-// the rim: glyph cells next to the outside, never carved
-rule rim<rotation=all> { mask[!. .] => level[R *] }
+// the pipe's inlet (on top of the "?"), and the pipe itself
+tag plumb { I, P }
 
-// a drunkard's walk through wall only, so it stays inside
-rule walk<rotation=all> { level[F W] => level[* F] }
+layers {
+    // the glyph as plain fill: drawn first, so the tiles cover it as they go in
+    algo:  grid of algo      // @view=fill
+    pipe:  grid of plumb     // @view=hidden
+    depth: grid of number    // @view=hidden
+    conn:  grid of number    // @view=hidden
+    back:  grid of number    // @view=tiles @tileset=platformer
+    tiles: grid of number    // @view=tiles @tileset=platformer
+    pipes: grid of number    // @view=tiles @tileset=platformer
+    chars: grid of number    // @view=tiles @tileset=platformer_characters
+}
 
-// sky and a skyline outside, the cave left dark
+// the sky down to the horizon at two thirds, then the lower fill;
+// each strip is four tiles wide, so mod(x, 4) repeats it seamlessly
 rule backdrop { ordered
-    level[!air] where[(y < 36)] => back[(180 + mod(x, 4))]
-    level[!air] where[(y == 36)] => back[(200 + mod(x, 4))]
-    level[!air] => back[(220 + mod(x, 4))]
+    back[.] where[(y < 2 * height / 3)]  => back[(180 + mod(x, 4))]
+    back[.] where[(y == 2 * height / 3)] => back[(200 + mod(x, 4))]
+    back[.] => back[(220 + mod(x, 4))]
 }
 
 // the tileset's 4x4 terrain block: the column by the
 // open sides left and right, the row by above and below
 rule tile_col { ordered
-    level[!rock rock !rock] => tiles[* 0 *]
-    level[!rock rock *]     => tiles[* 1 *]
-    level[* rock !rock]     => tiles[* 3 *]
-    level[* rock *]         => tiles[* 2 *]
+    algo[!solid solid !solid] => tiles[* 0 *]
+    algo[!solid solid *]      => tiles[* 1 *]
+    algo[* solid !solid]      => tiles[* 3 *]
+    algo[* solid *]           => tiles[* 2 *]
 }
 rule tile_row { ordered
-    level[!rock, rock, !rock] tiles[*, ?c, *] => tiles[*, (c), *]
-    level[!rock, rock, *] tiles[*, ?c, *] => tiles[*, (c + 20), *]
-    level[*, rock, !rock] tiles[*, ?c, *] => tiles[*, (c + 140), *]
-    level[*, rock, *] tiles[*, ?c, *] => tiles[*, (c + 120), *]
+    algo[!solid, solid, !solid] tiles[*, ?c, *] => tiles[*, (c), *]
+    algo[!solid, solid, solid]  tiles[*, ?c, *] => tiles[*, (c + 20), *]
+    algo[solid, solid, !solid]  tiles[*, ?c, *] => tiles[*, (c + 140), *]
+    algo[solid, solid, solid]   tiles[*, ?c, *] => tiles[*, (c + 120), *]
 }
 
-// gems, and grass and mushrooms on the floors
-rule props { any
-    level[G] => tiles[67]
-    (weight=3) level[F, rock] tiles[., *] => { any
-        (weight=4) tiles[*, *]
-        tiles[124, *]  tiles[125, *]  tiles[128, *]
-    }
+// the surface, and the water under it
+rule water { ordered
+    algo[!W, W] => tiles[*, 53]
+    algo[W]     => tiles[73]
+}
+
+// where the pipe may come in: the air on top of the "?", over the start of its stroke
+rule pipe_inlet { algo[A, solid] where[(y < height / 3 && x < width / 3), *] => pipe[I, *] }
+
+// where it goes out: one cell sticking out under the source it reached
+rule pipe_outlet { pipe[P, .] algo[PS, A] => pipe[*, P] }
+
+// each pipe cell's connections, a bit per side: up 1, right 2, down 4, left 8,
+// with 64 for the end sticking out on top (open upward) and 32 for the one sticking out below (open downward)
+rule conn_init  { pipe[P] => conn[0] }
+rule conn_up    { pipe[P, P] conn[*, ?c] => conn[*, (c + 1)] }
+rule conn_down  { pipe[P, P] conn[?c, *] => conn[(c + 4), *] }
+rule conn_right { pipe[P P] conn[?c *] => conn[(c + 2) *] }
+rule conn_left  { pipe[P P] conn[* ?c] => conn[* (c + 8)] }
+rule conn_in    { algo[A, solid] pipe[P, P] conn[?c, *] where[(y < height / 3), *] => conn[(c + 65), *] }
+rule conn_out   { algo[PS, A] pipe[P, P] conn[*, ?c] => conn[*, (c + 36)] }
+
+// the pipe tile for each set of connections: straight, bent, or with its flange at an end
+rule pipe_tile { any
+    conn[?c] where[(c == 5)]  => pipes[115]    // up and down
+    conn[?c] where[(c == 10)] => pipes[133]    // left and right
+    conn[?c] where[(c == 6)]  => pipes[93]     // right and down
+    conn[?c] where[(c == 12)] => pipes[94]     // left and down
+    conn[?c] where[(c == 3)]  => pipes[113]    // up and right
+    conn[?c] where[(c == 9)]  => pipes[114]    // up and left
+    conn[?c] where[(c == 69)] => pipes[95]     // sticking out on top, flange up
+    conn[?c] where[(c == 37)] => pipes[135]    // sticking out below, flange down
+}
+
+// grass, mushrooms, a tree and coins on the ground
+rule props { algo[A, solid] tiles[., *] pipes[., *] => { any
+    (weight=6) tiles[*, *]
+    tiles[124, *]  tiles[125, *]  tiles[128, *]  tiles[126, *]
+    (weight=2) tiles[151, *]
+} }
+
+// someone standing on it (the first frame of each character)
+rule hero { algo[A, solid] tiles[., *] pipes[., *] chars[., *] => { any
+    chars[0, *]  chars[2, *]  chars[4, *]  chars[6, *]
+} }
+
+// the plumbing: a pipe through the "?" from a stub on its top to a stub under the source,
+// kept to the middle of each stroke (a step next to the outside costs more);
+// then each pipe cell's tile from the cells it connects to
+sequence plumbing {
+    distance(from=(algo is A), passable=(algo is solid), into=depth)
+    everywhere pipe_inlet                   // @speed=0
+    path(from=(pipe is I), to=(algo is PS), passable=(algo is solid),
+         cost=(if(depth < 2, 9, 1)), into=pipe, write=P)
+    everywhere { pipe[I] => pipe[.] }       // @speed=0
+    once pipe_outlet
+    everywhere conn_init                    // @speed=0
+    everywhere conn_up                      // @speed=0
+    everywhere conn_down                    // @speed=0
+    everywhere conn_right                   // @speed=0
+    everywhere conn_left                    // @speed=0
+    everywhere conn_in                      // @speed=0
+    everywhere conn_out                     // @speed=0
+    everywhere pipe_tile
 }
 
 sequence main {
-    resize(5, 6)
+    resize(5, 5)
     once {
-        mask[.] => mask[
-            * Q Q Q *,
-            * * * Q *,
-            * Q Q Q *,
-            * Q * * *,
-            * * * * *,
-            P P P P P]
+        algo[.] => algo[
+            * L L L *,
+            * * * L *,
+            * L L L *,
+            * L * * *,
+            W W W W W]
     }
     upscale(4, 4)
-    //pad(1)
-    everywhere rim
-    everywhere { mask[!.] level[.] => level[W] }
-    scatter(3) { mask[Q] level[W] => level[F] }
-    once { mask[P] level[W] => level[F] }
-    grow(150) walk                          // @speed=3
-    scatter(6) { level[F, rock] => level[G, *] }
+
+    once {
+        algo[
+            L L L L ,
+            L L L L ,
+            L L L L ,
+            L L L L ,
+            W W W W ]
+        =>
+        algo[
+            L PS PS L ,
+            . .  .  . ,
+            . .  .  . ,
+            L L  L  L ,
+            W W  W  W ]
+    }
+
+    pad(4, 0, 0, 0)
+    everywhere { algo[.] => algo[A] }       // @speed=0
+
     everywhere backdrop
     everywhere tile_col                     // @speed=0
     everywhere tile_row                     // @speed=0
+    everywhere water
+
+    once plumbing
+
     everywhere props
+    scatter(2) hero
 }

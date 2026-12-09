@@ -1,4 +1,4 @@
-// Slide 4: demos/idea.lvs on the real runtime, drawn by the site's 3D view (../js/ls-3d.js): the
+// Slide 5: demos/idea.lvs on the real runtime, drawn by the site's 3D view (../js/ls-3d.js): the
 // grid stack and the graph read out of it. This file is only the slide's pacing and captions:
 // statement by statement, one application at a time, the `connect` rule shown read first (its
 // beams up to the nodes it bound, ?a and ?b, from state.bindings) and its door written a beat later,

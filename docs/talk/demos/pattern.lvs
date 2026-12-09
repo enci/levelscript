@@ -1,4 +1,4 @@
-// Slide 5: a pattern looks like the level it matches. Rooms first, at once; then one
+// Slide 6: a pattern looks like the level it matches. Rooms first, at once; then one
 // 3x3 rule, drawn as the corner it finds, lights every inner corner of every room.
 tag geo { W, F, D }
 tag deco { torch }

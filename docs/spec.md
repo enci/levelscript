@@ -2186,12 +2186,13 @@ The same key twice on one target is a warning, and the last one applies. `@expec
 | `@color` | a `tag_value` | `'#' HEXDIGIT{6}` | default colour (B.9) |
 | `@speed` | a `statement` | `'-'? INTEGER` | steps per frame of the playback clock, or frames per step (B.5) |
 | `@hold` | a `statement` | `INTEGER` | frames its result stays on screen while playing (B.6) |
-| `@view` | a grid `layer_entry` | `IDENT` | how the tools first draw the grid (B.8) |
+| `@view` | a `layer_entry` | `IDENT` | how the tools first draw the grid (B.8) or the graph (B.10) |
 | `@tileset` | a grid `layer_entry` | `IDENT` | the tileset its `tiles` view draws from (B.8) |
+| `@preview` | the file | `IDENT` | the tools' starting view, flat or a 3D stack (B.11) |
 | `@expect` | the file | `TEXT` | a test expectation; repeatable (B.7) |
 | `@param` | the file | `TEXT`: `IDENT '=' '-'? INTEGER` | a param value for test runs (B.7) |
 
-A `named_mask`, a graph `layer_entry`, a rule, and a pattern cell are not targets. A grid `layer_entry` starts at its name.
+A `named_mask`, a rule, and a pattern cell are not targets. A `layer_entry`, grid or graph, starts at its name. `@tileset` on a graph is a warning, and is ignored.
 
 ### B.3 `@seed`
 
@@ -2340,3 +2341,33 @@ tag terrain {
 ```
 
 Without `@color`, a tool picks the colour of a value itself. A tool that lets the user choose colours keeps the user's choice over `@color`; the directive sets only the starting colour. A colour is not part of the program, and nothing in a run reads it. Two values of one tagset with the same colour are not a warning. A named mask has no colour of its own to set.
+
+### B.10 `@view` on a graph
+
+On a graph `layer_entry` (section 4.3), `@view` sets whether the tools first draw the graph, and how. A graph has views of its own; a grid view on a graph, or a graph view on a grid, is a warning, and is ignored.
+
+| view | draws |
+|---|---|
+| `nodes` | a node over each region and a line per edge, over the grids |
+| `regions` | the same, with each node's region marked: tinted in the flat view, a prism under its node in a stack (B.11) |
+| `hidden` | nothing, until the user shows the graph |
+
+Without `@view`, a graph is `hidden` in the flat view: it is read by the program, and drawing every graph over the grids hides them. A stack (B.11) shows every graph without a `@view`, each on a plate of its own, as `nodes`; a graph with `@view=hidden` stays hidden there too. A tool that marks no regions draws `regions` as `nodes`. As with grids, a tool may let the user show, hide or switch a graph for a session; the directive sets only the starting view.
+
+```ls
+layers {
+    level: grid of geometry
+    rooms: graph of level   // @view=regions
+    algo:  graph of level   // @view=hidden
+}
+```
+
+### B.11 `@preview`
+
+`@preview` sets the view a tool opens the program in: `flat`, the grids drawn one over another as B.8 orders them, or `stack`, the grids as plates of a 3D stack in declaration order from the bottom, each shown graph a plate above them. It is a file key (B.2).
+
+```ls
+// @preview=stack
+```
+
+Without `@preview`, a tool opens in `flat`. The user may switch for a session; the directive sets only the starting view. A tool without a stack view ignores `@preview=stack` and opens in `flat`, without a warning: like a tileset (B.8), what a tool can draw is the tool's, not the program's.

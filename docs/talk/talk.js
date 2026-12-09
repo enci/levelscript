@@ -312,7 +312,7 @@
     }
   }
 
-  // ---------- pattern pictures (slide 7) ----------
+  // ---------- pattern pictures (slide 8) ----------
   // cells: array of rows of tokens; colours by name
   // size: cell px; labels: write each cell's token in it
   function patternEl(rows, colors, size, labels) {
@@ -388,7 +388,7 @@
       });
       return [w];
     },
-    // slide 7: the walk rule drawn as cells, and the four variants rotation=all compiles it to
+    // slide 8: the walk rule drawn as cells, and the four variants rotation=all compiles it to
     picture(el) {
       const lhs = [['head', '*', '*']], rhs = [['floor', 'head', '*']];
       const arrow = () => Object.assign(document.createElement('span'), { className: 'arrow', textContent: '⇒' });
@@ -420,7 +420,7 @@
       return [new Live(el.querySelector('.w'), { file: 'grids.lvs', seed: 3, skip: 2, code: el.querySelector('pre'),
         views: { zones: 'border' } })];
     },
-    // slide 12: doors placed with no graph query; the graph follows
+    // slide 13: doors placed with no graph query; the graph follows
     view(el) {
       return [new Live(el.querySelector('.w'), { file: 'view.lvs', seed: 3, skip: 4, graph: 'map',
         code: el.querySelector('pre'), codeRange: [[3, 7], [13, 14], [16, 22]], views: { zones: 'hidden' } })];
@@ -429,7 +429,7 @@
       return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, skip: 4, graph: 'map',
         code: el.querySelector('pre'), codeRange: [[17, 24], [46, 54]], views: { zones: 'hidden', rooms: 'hidden', route: 'hidden' } })];
     },
-    // slide 19: a typo, compiled for real; the error is the compiler's own text
+    // slide 20: a typo, compiled for real; the error is the compiler's own text
     typed(el) {
       // a typo, compiled for real as you type: the site's editor underlines it, the list under it is
       // the compiler's diagnostics (fix the typo and it clears)
@@ -482,7 +482,7 @@
         views: { zones: 'hidden', rooms: 'inset', route: 'shape' } });
       return [a, b];
     },
-    // slide 4: the 3D stack (idea3d.js, a module, loaded on first show)
+    // slide 5: the 3D stack (idea3d.js, a module, loaded on first show)
     idea(el) {
       const host = el.querySelector('.i3host'), ideas = [...el.querySelectorAll('.idea')];
       // which of the three ideas each statement of demos/idea.lvs illustrates
@@ -505,10 +505,8 @@
       return [new Live(el.querySelector('.w'), { file: 'qr.lvs', seed: 1, skip: 3, autoplay: true, compact: true })];
     },
     question(el) {
-      // the full widget, its tiles drawn with the site's Platformer tileset, the program beside it
-      // floor and gems dark, so the carving reads as the cave the tiles leave dark
-      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, autoplay: true, code: el.querySelector('pre'), codeRange: seqRange('main'),
-        colors: { W: '#2f6b57', R: '#f5dd7e', F: '#12201c', G: '#12201c' } })];
+      // the full widget, its tiles drawn with the site's platformer tilesets, the program beside it
+      return [new Live(el.querySelector('.w'), { file: 'question.lvs', seed: 11, autoplay: true, code: el.querySelector('pre'), codeRange: seqRange('main') })];
     },
     full(el) {
       // with its room graph on top, nodes coloured by the role the graph rules give them ('g' toggles)

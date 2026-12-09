@@ -81,8 +81,14 @@ struct project_config {
     uint32_t                      grid_bg_color{0xFF282828};   // 0xAABBGGRR
     std::vector<tileset_config>   tilesets;
     std::vector<layer_config>     layers;   // composite order: index 0 = bottom
-    // Graph layers overlaid on the viewport, by name; hidden by default.
+    // Graph layers overlaid on the viewport, by name; each starts as its @view
+    // gives (spec B.10: hidden without one). Only a choice that differs is
+    // saved, with the @view it was made under in graph_views ("": none), and it
+    // applies only while the script keeps that @view (apply_graph_views).
     std::vector<std::string>      shown_graphs;
+    std::map<std::string, std::string> graph_views;
+    struct graph_base { std::string view; bool shown{false}; };
+    std::map<std::string, graph_base> graph_bases;   // set from the script on each load, never saved
     bool graph_shown(std::string const& name) const {
         for (auto const& g : shown_graphs) if (g == name) return true;
         return false;
@@ -117,6 +123,8 @@ struct project_config {
     // Record each layer's starting view; a layer whose mode and visibility
     // were chosen under another @view (or never) takes it.
     void apply_views(std::vector<layer_view> const& views);
+    // The same for the graphs, by name, from their @view directives.
+    void apply_graph_views(directive_set const& dirs, std::vector<std::string> const& graphs);
 
     // Rebuild tag_color_slots from tag_colors. slot_names: tag_name -> the name of
     // each display slot in order. A legacy index key ("3") is renamed to the name
