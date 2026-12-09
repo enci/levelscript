@@ -1,0 +1,34 @@
+// The composition slide: sequences applied by sequences, with modes and guards.
+tag geo {
+    F   // @name=floor  @color=#cfe3a6
+    H   // @name=head   @color=#ffb347
+    W   // @name=wall   @color=#2c4a42
+    P   // @name=pond   @color=#2b6fa8
+}
+
+layers { level: grid of geo }   // @view=fill
+
+params {
+    walkers: number = 4
+    ponds: number = 1
+}
+
+rule start { level[.] where[(x == width / 2 && y == height / 2)] => level[F] }
+rule step<rotation=all> { level[H *] => level[F H] }
+rule wall<rotation=all> { level[F .] => level[* W] }
+rule pond { level[F F F, F F F, F F F] => level[* * *, * P *, * * *] }
+
+// one walker: a head somewhere on the floor, a walk, and the head laid down
+sequence walker {
+    once { level[F] => level[H] }
+    grow(150) step                                      // @speed=8
+    everywhere { level[H] => level[F] }
+}
+
+sequence main {
+    resize(40, 24)
+    once start
+    settle(walkers) walker          // a sequence, with a mode
+    everywhere wall
+    scatter(8) pond when (ponds > 0 && count(level[F]) > 200)
+}

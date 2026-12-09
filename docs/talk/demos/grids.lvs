@@ -10,11 +10,18 @@ rule wall_between<rotation=90> {
 }
 
 rule door<rotation=90> {
-    level[* W *, F W F, * W *]
-    zones[*  * *, ?a * ?b, *  * *]
+    level[  * W * 
+            F W F 
+            * W * ]
+
+    zones[  *  *  *
+            ?a * ?b
+            *  *  *]
     when (a != b)
     =>
-    level[* * *, * D *, * * *]
+    level[  * * * 
+            * D * 
+            * * * ]
 }
 
 sequence main {

@@ -11,6 +11,9 @@
 .editor .cm-cursor { border-left: 2px solid var(--hi); }
 .editor .cm-gutters { background: none; border: 0; color: color-mix(in srgb, var(--muted) 45%, transparent); padding-left: 0.4rem; }
 .editor .cm-gutter-lint { width: 0.9em; }
+/* CodeMirror sizes the lint gutter for a 1em marker plus 0.2em padding a side (1.4em): fit it to the narrower gutter */
+.editor .cm-gutter-lint .cm-gutterElement { padding: 0; display: flex; align-items: center; justify-content: center; }
+.editor .cm-lint-marker { width: 0.75em; height: 0.75em; }
 .editor .cm-activeLineGutter { background: none; color: var(--muted); }
 .editor .cm-activeLine { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .editor .cm-editor:not(.cm-focused) .cm-activeLine { background: none; }

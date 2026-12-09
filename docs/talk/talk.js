@@ -155,7 +155,9 @@
   // views {layer: view} (over @view), colors {value: css}, graph (graph layer shown over the grid),
   // graphColor (tag layer its nodes take their colour from), graphAlpha, code (pre to follow),
   // codeRange, autoplay, loop, skip (statements to run before showing), transform (of the source),
-  // compact (no bar), full (chips and legend; default with the bar), bare, declared
+  // compact (no bar), full (chips and legend; default with the bar), bare, declared,
+  // params (a number field per input of the program's params block, as in the lab),
+  // uses (demos/ files the program's `use`s may name, next to it)
   const PLAY_BTN = '<button data-a="play" class="play" title="Animate the generation"><i class="ph ph-film-strip"></i> Play</button>';
   class Live {
     constructor(host, opts) {
@@ -175,6 +177,7 @@
           '<button data-a="next" title="Run to the end of the current statement"><i class="ph ph-caret-double-right"></i> Statement</button>' +
           '<button data-a="finish" title="Run to the end"><i class="ph ph-fast-forward"></i> Finish</button>' +
           '<button data-a="reset" title="The slide\'s own seed, from the start"><i class="ph ph-arrow-counter-clockwise"></i> Reset</button>' +
+          (this.o.params ? '<span class="params"></span>' : '') +
           '<span class="spacer"></span>' +
           '<span class="seed-group"><label>seed <input class="seed" type="number" min="0" step="1"></label>' +
           '<button data-a="dice" class="dice" title="Random seed"><i class="ph ph-dice-five"></i></button></span>' +
@@ -207,13 +210,17 @@
         if (this.o.transform) this.src = this.o.transform(this.src);
         // a sample runs under its own path, so its `use`s resolve next to it
         this.name = this.o.name || (this.o.file.startsWith('sample:') ? this.o.file.slice(7) : 'demos/' + this.o.file);
-        this.resolve = LV.resolver(this.name, window.LVS_FILES);
+        // the site's samples, and the demos this one uses
+        this.files = Object.assign({}, window.LVS_FILES);
+        for (const f of this.o.uses || []) this.files['demos/' + f] = await demo(f);
+        this.resolve = LV.resolver(this.name, this.files);
         // views, tilesets, colours and pacing from the compiler; the code panel from the source
         const insp = JSON.parse(this.mod.inspect_json(this.src, this.name, this.resolve));
-        const files = window.LVS_FILES || {}, sources = { [this.name]: this.src };
+        const files = this.files, sources = { [this.name]: this.src };
         ((insp.symbols && insp.symbols.modules) || []).forEach(n => { if (files[n]) sources[n] = files[n]; });
         this.view.setInspection(insp, sources);
         this.seqLines = LV.statementLines(this.src);
+        this.buildParams();
         if (this.o.code && this.o.editor !== false) {
           this.ed = codeEditor(this.o.code, this.src, this.name, this.o.codeRange, v => this.edited(v));
           LV.editorPaint(this.ed, this.view, this.src, insp, this.name);
@@ -223,15 +230,41 @@
       } catch (e) { this.fail(String(e.message || e)); }
     }
     fail(msg) { this.err.textContent = msg; this.err.hidden = false; }
+    // a field per input param (`name: number = default`), as the lab builds them; a value typed
+    // in holds while the source is edited, unless the param goes away
+    buildParams() {
+      const box = this.host.querySelector('.controls .params');
+      if (!box) return;
+      const m = /\bparams\s*\{([\s\S]*?)\}/.exec(this.src);
+      const list = m ? [...m[1].matchAll(/(\w+)\s*:\s*number\s*=\s*(-?\d+)/g)].map(p => ({ name: p[1], def: parseInt(p[2], 10) })) : [];
+      const key = list.map(p => p.name + '=' + p.def).join(',');
+      if (key === this.paramKey) return;
+      this.paramKey = key;
+      const old = this.paramValues || {};
+      this.paramValues = {};
+      box.innerHTML = '';
+      list.forEach(p => {
+        this.paramValues[p.name] = p.name in old ? old[p.name] : p.def;
+        const lab = document.createElement('label');
+        lab.innerHTML = esc(p.name) + ' <input type="number" step="1" value="' + this.paramValues[p.name] + '">';
+        lab.querySelector('input').addEventListener('change', e => {
+          const v = parseInt(e.target.value, 10);
+          this.paramValues[p.name] = Number.isNaN(v) ? p.def : v;
+          this.restart();
+        });
+        box.appendChild(lab);
+      });
+    }
     // the slide's code was edited: inspect it, paint the editor, and run it again unless it has errors
     edited(src) {
       this.src = src;
       let insp = null;
       try { insp = JSON.parse(this.mod.inspect_json(src, this.name, this.resolve)); } catch (e) { insp = null; }
-      const files = window.LVS_FILES || {}, sources = { [this.name]: src };
+      const files = this.files, sources = { [this.name]: src };
       ((insp && insp.symbols && insp.symbols.modules) || []).forEach(n => { if (files[n]) sources[n] = files[n]; });
       this.view.setInspection(insp, sources);
       this.seqLines = LV.statementLines(src);
+      this.buildParams();
       LV.editorPaint(this.ed, this.view, src, insp, this.name);
       if (!insp || (insp.diagnostics || []).some(d => d.severity === 'error')) {
         this.pause(); this.view.setStatus('compile error · hover the underline for the message', true); return;
@@ -244,7 +277,8 @@
     begin() {
       this.pause();
       if (this.id >= 0) this.mod.run_end(this.id);
-      this.id = this.mod.run_begin(this.src, this.name, this.seed, this.o.entry, this.resolve, undefined);
+      this.ms = undefined;
+      this.id = this.mod.run_begin(this.src, this.name, this.seed, this.o.entry, this.resolve, this.paramValues);
       if (this.id < 0) { this.fail(this.mod.run_last_error()); return; }
       this.err.hidden = true;
       this.seedEl.value = this.seed;
@@ -287,11 +321,23 @@
       this.player = null;
       const btn = this.host.querySelector('[data-a=play]'); if (btn) btn.outerHTML = PLAY_BTN;
     }
+    timeRun() {
+      const id = this.mod.run_begin(this.src, this.name, this.seed, this.o.entry, this.resolve, this.paramValues);
+      if (id < 0) return undefined;
+      const t0 = performance.now();
+      this.mod.run_finish(id);
+      const ms = performance.now() - t0;
+      this.mod.run_end(id);
+      return ms;
+    }
     visible() { return this.host.closest('.slide').classList.contains('active'); }
     toggleGraph() { this.view.toggleGraphs(); }
     draw() {
       if (!this.state || !this.state.level) return;
-      this.view.render(this.state);
+      // done: the time of the whole run, as the lab reports it. What is on screen was stepped or
+      // animated, so a second run of the same program and seed is timed in one call
+      if (this.state.done && this.ms === undefined) this.ms = this.timeRun();
+      this.view.render(this.state, this.state.done ? this.ms : undefined);
       this.followCode();
     }
     // the running statements, highlighted in the slide's code panel
@@ -312,7 +358,7 @@
     }
   }
 
-  // ---------- pattern pictures (slide 8) ----------
+  // ---------- pattern pictures (slide 9) ----------
   // cells: array of rows of tokens; colours by name
   // size: cell px; labels: write each cell's token in it
   function patternEl(rows, colors, size, labels) {
@@ -349,9 +395,11 @@
         new Live(el.querySelector('.wb'), { file: 'sample:games/nuclear.lvs', seed: 42, compact: true }),
         new Live(el.querySelector('.wc'), { file: 'sample:games/isaac.lvs', seed: 1, compact: true, graph: 'map', graphColor: 'roles' })
       ];
-      ws.forEach(w => w.ready.then(() => w.act('finish')));
+      // they build as the slide opens (autoplay: again on each visit)
+      ws.forEach(w => { w.o.autoplay = true; w.ready.then(() => { if (w.visible()) w.play(); }); });
+      // regenerate plays the three builds, side by side, each at its own pace
       el.querySelector('.reseedall').addEventListener('click', () =>
-        ws.forEach(w => { w.seed = Math.floor(Math.random() * 1e6); w.begin(); w.act('finish'); }));
+        ws.forEach(w => { w.seed = Math.floor(Math.random() * 1e6); w.begin(); w.play(); }));
       return ws;
     },
     problem(el) {
@@ -369,13 +417,13 @@
     // the corner rule beside the rooms it lights: the rooms built at once, then every match shown
     pattern(el) {
       return [new Live(el.querySelector('.w'), { file: 'pattern.lvs', seed: 3, skip: 6, autoplay: true, loop: true,
-        code: el.querySelector('pre'), codeRange: [[16, 26]], views: { zones: 'hidden' } })];
+        code: el.querySelector('pre'), codeRange: [[18, 28]], views: { zones: 'hidden' } })];
     },
     anatomy(el) {
       const w = new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 1, code: el.querySelector('pre'), editor: false });
       w.ready.then(() => {
         // each part of the program in one bubble of its colour
-        const parts = [['part-tags', 0, 0], ['part-layers', 2, 4], ['part-rules', 6, 16], ['part-seq', 18, 99]];
+        const parts = [['part-tags', 0, 0], ['part-layers', 2, 4], ['part-params', 6, 6], ['part-rules', 8, 18], ['part-seq', 20, 99]];
         const lns = [...el.querySelectorAll('pre .ln')];
         parts.forEach(([cls, a, b]) => {
           const mine = lns.filter(ln => +ln.dataset.line >= a && +ln.dataset.line <= b);
@@ -388,23 +436,30 @@
       });
       return [w];
     },
-    // slide 8: the walk rule drawn as cells, and the four variants rotation=all compiles it to
+    // the declarations: tags, layers and params folded open, the params as fields under the level
+    declare(el) {
+      return [new Live(el.querySelector('.w'), { file: 'types.lvs', seed: 3, skip: 6, params: true, code: el.querySelector('pre'), codeRange: [[2, 19]],
+        views: { zones: 'hidden' } })];
+    },
+    // slide 9: the turn rule drawn as cells, and the eight variants rotation=all and symmetry=horizontal compile it to
     picture(el) {
-      const lhs = [['head', '*', '*']], rhs = [['floor', 'head', '*']];
+      const lhs = [['head', '*'], ['*', '*']], rhs = [['floor', 'floor'], ['*', 'head']];
       const arrow = () => Object.assign(document.createElement('span'), { className: 'arrow', textContent: '⇒' });
       el.querySelector('.bigpair').append(patternEl(lhs, {}, 96, true), arrow(), patternEl(rhs, {}, 96, true));
-      const box = el.querySelector('.variants');
-      let a = lhs, b = rhs;
-      for (let k = 0; k < 4; k++) {
-        const p = document.createElement('div'); p.className = 'pair';
-        p.append(patternEl(a, {}, 40), arrow(), patternEl(b, {}, 40));
-        box.appendChild(p);
-        a = rot(a); b = rot(b);
-      }
+      // the four turns, then the same four of the mirrored pattern
+      const flip = rows => rows.map(r => r.slice().reverse());
+      [[el.querySelector('.variants'), lhs, rhs], [el.querySelector('.mirrors'), flip(lhs), flip(rhs)]].forEach(([box, a, b]) => {
+        for (let k = 0; k < 4; k++) {
+          const p = document.createElement('div'); p.className = 'pair';
+          p.append(patternEl(a, {}, 34), arrow(), patternEl(b, {}, 34));
+          box.appendChild(p);
+          a = rot(a); b = rot(b);
+        }
+      });
       return [];
     },
     apply(el) {
-      return [new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 2, transform: t => t.replace('resize(32, 20)', 'resize(16, 10)'), code: el.querySelector('pre'), codeRange: [[11, 13], [19, 26]] })];
+      return [new Live(el.querySelector('.w'), { file: 'anatomy.lvs', seed: 4, skip: 2, transform: t => t.replace('resize(32, 20)', 'resize(16, 10)'), code: el.querySelector('pre'), codeRange: [[7, 7], [13, 15], [21, 27]] })];
     },
     modes(el) {
       const ws = [];
@@ -420,20 +475,21 @@
       return [new Live(el.querySelector('.w'), { file: 'grids.lvs', seed: 3, skip: 2, code: el.querySelector('pre'),
         views: { zones: 'border' } })];
     },
-    // slide 13: doors placed with no graph query; the graph follows
+    // slide 14: doors placed with no graph query; the graph follows
     view(el) {
       return [new Live(el.querySelector('.w'), { file: 'view.lvs', seed: 3, skip: 4, graph: 'map',
-        code: el.querySelector('pre'), codeRange: [[3, 7], [13, 14], [16, 22]], views: { zones: 'hidden' } })];
+        code: el.querySelector('pre'), codeRange: [[13, 14], [16, 22]], views: { zones: 'hidden' } })];
     },
     graph(el) {
       return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, skip: 4, graph: 'map',
         code: el.querySelector('pre'), codeRange: [[17, 24], [46, 54]], views: { zones: 'hidden', rooms: 'hidden', route: 'hidden' } })];
     },
-    // slide 20: a typo, compiled for real; the error is the compiler's own text
+    // slide 21: three mistakes, compiled for real; the errors are the compiler's own text
     typed(el) {
-      // a typo, compiled for real as you type: the site's editor underlines it, the list under it is
-      // the compiler's diagnostics (fix the typo and it clears)
-      const src = 'tag geo { wall, floor }\n\nlayers {\n    level: grid of geo\n}\n\nrule fill { level[.] => level[flor] }\n';
+      // three mistakes, compiled for real as you type: the site's editor underlines them, the list
+      // under it is the compiler's diagnostics (fix one and its error clears)
+      const src = 'tag geo { wall, floor }\ntag loot { chest }\n\nlayers {\n    level: grid of geo\n    items: grid of loot\n}\n\n' +
+        'rule fill  { level[.] => level[flor] }\nrule stock { level[floor] => level[chest] }\nrule edge  { level[floor .] => level[* wall *] }\n';
       const name = 'dungeon.lvs', list = el.querySelector('.typed-err');
       const view = new LV.View({ canvas: document.createElement('canvas') });
       loadRuntime().then(mod => {
@@ -457,6 +513,41 @@
         else list.textContent = '(the editor bundle js/cm-editor.js is missing)';
       }).catch(e => { list.textContent = String(e.message || e); });
       return [];
+    },
+    // the same seed twice, then the next one; new seeds keeps the first two equal
+    seeded(el) {
+      const caps = [...el.querySelectorAll('.seedcap')];
+      const ws = ['.wa', '.wb', '.wc'].map(s => new Live(el.querySelector(s), { file: 'sample:games/roguelike/roguelike.lvs', seed: 42, compact: true }));
+      const set = s => {
+        [s, s, s + 1].forEach((v, k) => { ws[k].seed = v; caps[k].textContent = 'seed ' + v + (k === 1 ? ', run again' : ''); });
+        ws.forEach(w => w.ready.then(() => { w.begin(); w.act('finish'); }));
+      };
+      set(42);
+      el.querySelector('.reseedall').addEventListener('click', () => set(ws[0].seed * 7 % 997 + 3));
+      return ws;
+    },
+    // rule bodies: ordered, any and all, with weights, over a set of rooms
+    bodies(el) {
+      return [new Live(el.querySelector('.w'), { file: 'bodies.lvs', seed: 2, skip: 6, code: el.querySelector('pre'), codeRange: [[19, 41]],
+        views: { zones: 'hidden' } })];
+    },
+    // expressions, where cells and variables, over one noise field
+    exprs(el) {
+      return [new Live(el.querySelector('.w'), { file: 'exprs.lvs', seed: 2, skip: 2, code: el.querySelector('pre'), codeRange: [[14, 27], [31, 31]] })];
+    },
+    // sequences applied by sequences, a guard on the ponds; the params as fields
+    compose(el) {
+      return [new Live(el.querySelector('.w'), { file: 'compose.lvs', seed: 2, params: true, code: el.querySelector('pre'), codeRange: [[11, 14], [21, 34]] })];
+    },
+    // a library module (shown as is) and the generator that uses it
+    reuse(el) {
+      demo('terrain_lib.lvs').then(src => renderCode(el.querySelector('pre.lib'), src)).catch(() => {});
+      return [new Live(el.querySelector('.w'), { file: 'reuse.lvs', seed: 2, skip: 2, uses: ['terrain_lib.lvs'],
+        code: el.querySelector('pre.main'), codeRange: [[2, 2], [16, 25]] })];
+    },
+    // generate and test: seed 2 takes five attempts
+    reset(el) {
+      return [new Live(el.querySelector('.w'), { file: 'reset.lvs', seed: 2, code: el.querySelector('pre'), codeRange: [[16, 27]] })];
     },
     graphrules(el) {
       return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'main', seed: 3, skip: 7, graph: 'map', graphColor: 'rooms',
@@ -484,21 +575,24 @@
     },
     // slide 5: the 3D stack (idea3d.js, a module, loaded on first show)
     idea(el) {
-      const host = el.querySelector('.i3host'), ideas = [...el.querySelectorAll('.idea')];
-      // which of the three ideas each statement of demos/idea.lvs illustrates
-      const LIT = { 0: ['stack'], 1: ['stack'], 2: ['stack', 'rule'], 3: ['stack'], 4: ['graph', 'rule'] };
+      const host = el.querySelector('.i3host');
+      // the three ideas stay lit; they do not follow the run
+      el.querySelectorAll('.idea').forEach(d => d.classList.add('on'));
       const proxy = { o: { autoplay: true }, w: null, queued: [],
         call(f, ...a) { if (this.w) return this.w[f](...a); this.queued.push([f, a]); },
         draw() { this.call('draw'); }, play() { this.call('play'); }, pause() { this.call('pause'); }, act(a) { this.call('act', a); } };
       import('./idea3d.js').then(({ Idea3D }) => {
         proxy.w = new Idea3D(host, {
           file: 'idea.lvs', seed: 3, code: el.querySelector('pre'), codeRange: [[10, 28]],
-          pace: { 1: { dur: 1.4 }, 2: { dur: 0.05, fx: 0.5 }, 3: { batch: 10 }, 4: { dur: 2.2, writeAt: 1.15, graph: true, decay: 0.75, min: 0.5 } },
-          onStatement: i => ideas.forEach(d => d.classList.toggle('on', i < 0 || (LIT[i] || []).includes(d.dataset.k)))
+          pace: { 1: { dur: 1.4 }, 2: { dur: 0.05, fx: 0.5 }, 3: { batch: 10 }, 4: { dur: 2.2, writeAt: 1.15, graph: true, decay: 0.75, min: 0.5 } }
         }, { loadRuntime, demo, parseMeta, codeEditor, hlLine });
         proxy.w.ready.then(() => { proxy.queued.forEach(([f, a]) => f !== 'play' && proxy.w[f](...a)); if (!proxy.w.visible()) proxy.w.pause(); });
       }).catch(e => { host.textContent = '3D view failed to load: ' + e.message; });
       return [proxy];
+    },
+    // slide 2: the logo, drawn by demos/logo.lvs
+    nutshell(el) {
+      return [new Live(el.querySelector('.w'), { file: 'logo.lvs', seed: 1, autoplay: true, compact: true })];
     },
     // a QR code to the lab: the code is in a hidden grid; the ink fills in, then the paper
     evaluation(el) {

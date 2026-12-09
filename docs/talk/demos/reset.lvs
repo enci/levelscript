@@ -1,0 +1,27 @@
+// The reset slide: generate and test. A walk from the left edge has to reach the right side;
+// until it does, reset undoes the attempt and the body runs again, drawing new random numbers.
+tag algo {
+    F   // @name=floor  @color=#cfe3a6
+    H   // @name=head   @color=#ffb347
+}
+tag mark {
+    goal    // @color=#ff5c8a
+}
+
+layers {
+    level: grid of algo     // @view=fill
+    marks: grid of mark     // @view=shape
+}
+
+rule start { level[.] where[(x == 1 && y == height / 2)] => level[H] }
+rule walk<rotation=all> { level[H *] => level[F H] }
+rule reached { level[!.] where[(x >= width - 4)] => marks[goal] }
+
+sequence main {
+    resize(22, 13)
+    once start
+    grow(160) walk                                  // @speed=6
+    everywhere reached                              // @hold=10
+    reset(40) when (count(marks[goal]) == 0)        // not there: try again
+    everywhere { level[H] => level[F] }
+}

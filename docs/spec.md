@@ -1,6 +1,6 @@
 # LevelScript
 
-**Status**: Draft 0.21.0
+**Status**: Draft 0.22.0
 **File extension**: `.lvs`
 **CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to `main` and `--seed` to the root file's `@seed` directive, both tool conventions; section 6, Appendix B)
 **Embedding**: namespace `ls::` (see Appendix A)
@@ -72,7 +72,7 @@ tag  layers  grid  graph  of  number
 rule  sequence  params  where  when  use
 any  all  ordered
 once  scatter  everywhere  grow  settle
-weight  is
+weight  is  reset
 ```
 
 Keywords are ASCII and match exactly.
@@ -1151,7 +1151,8 @@ The tools (the `levelscript` CLI and `levelscript-debugger`) run the sequence na
 **Grammar:**
 ```
 statement_list  ::= statement*
-statement       ::= (op_call | apply_stmt) guard?
+statement       ::= (op_call | apply_stmt | reset_stmt) guard?
+reset_stmt      ::= 'reset' ( '(' expr ')' )?          (* a guard is required - section 6.10, check 69 *)
 guard           ::= 'when' '(' expr ')'
 op_call         ::= IDENT '(' op_args? ')'
 op_args         ::= positional_args
@@ -1173,7 +1174,7 @@ inline_rule     ::= rule_attrs? '{' rule_body '}'
 scatter_count   ::= expr | percent
 percent         ::= (INTEGER | IDENT | '(' expr ')') '%'
 ```
-A statement is either an **operation call** (`op_call` - a built-in operation applied to the grid stack, section 6.0) or an **application** (`apply_stmt` - a mode keyword, with its count where the mode takes one, and a target). In an `op_call`, arguments are **positional first, then named**; the operation name and its arguments resolve **semantically** against the operation table (section 6.0), not by the grammar - there are no per-verb productions and no verb keywords. Newlines are permitted inside an argument list. Every argument is an expression (section 5.8), resolved by the kind of the parameter it fills (section 6.0); a named argument begins with `IDENT '='`, a single `=` (`==` begins an expression). A target is either a name, which must reference a rule or sequence its module sees (sections 2.6 and 6.10; semantic check; forward references are fine), optionally followed by the arguments of a **call** (section 5.14), or an **inline rule**, which begins with `{` or with its attributes, `<` (section 5.6). A call's arguments follow the convention of an `op_call`'s. Because no statement begins with `(` or `<`, a `(` after a target name always begins its arguments, and a `(` after a mode always begins its count. A statement that begins with `place(` is an application in the mode `place`, never an operation call: the identifier `place` is a mode in that position only (section 2.4), so in `place(2, 5) mark(Exit)` the `mark(Exit)` is the call that is the target. A guard (`when`) may follow any statement.
+A statement is an **operation call** (`op_call` - a built-in operation applied to the grid stack, section 6.0), an **application** (`apply_stmt` - a mode keyword, with its count where the mode takes one, and a target), or a **reset** (`reset_stmt` - a restart of the enclosing sequence's iteration, with an optional count of retries, section 6.10). In an `op_call`, arguments are **positional first, then named**; the operation name and its arguments resolve **semantically** against the operation table (section 6.0), not by the grammar - there are no per-verb productions and no verb keywords. Newlines are permitted inside an argument list. Every argument is an expression (section 5.8), resolved by the kind of the parameter it fills (section 6.0); a named argument begins with `IDENT '='`, a single `=` (`==` begins an expression). A target is either a name, which must reference a rule or sequence its module sees (sections 2.6 and 6.10; semantic check; forward references are fine), optionally followed by the arguments of a **call** (section 5.14), or an **inline rule**, which begins with `{` or with its attributes, `<` (section 5.6). A call's arguments follow the convention of an `op_call`'s. Because no statement begins with `(` or `<`, a `(` after a target name always begins its arguments, and a `(` after a mode always begins its count. A statement that begins with `place(` is an application in the mode `place`, never an operation call: the identifier `place` is a mode in that position only (section 2.4), so in `place(2, 5) mark(Exit)` the `mark(Exit)` is the call that is the target. A guard (`when`) may follow any statement.
 
 **Modes.** The mode fixes how many applications occur and what each one sees (section 6.7 for rules, section 6.10 for sequences):
 
@@ -1188,7 +1189,7 @@ A statement is either an **operation call** (`op_call` - a built-in operation ap
 
 A rule-only mode on a sequence is an error (check 37). Over a rule the modes fall into two kinds, plus `settle`: the **batch modes** (`scatter`, `everywhere`) apply from one snapshot in one shuffled pass under the write mask; the **step modes** (`once`, `grow`, `place`) re-snapshot after every application and use no mask; `settle` repeats batch sweeps until nothing changes.
 
-**Counts.** A count is a statement-scope expression (section 5.8). Like a guard, it reads params, `width`/`height`, the parameters of the enclosing sequence, and global queries (section 5.8): a grid read at a position or `x`/`y` in a count is a compile error, as is a count that is not a number (check 21). It is evaluated each time its statement is reached, after the guard and only if the guard passed, and before the target's arguments (section 5.14); a `random` in it draws on every evaluation. The two coordinates of `place(x, y)` are statement-scope expressions like a count, held to the same check (21), and evaluated where a count is: `x` first, then `y`. A count of `0` applies nothing (over a sequence, it runs no iteration). A count below `0` is treated as `0`, and a percentage above `100` as `100`, each with a runtime warning (section 7.4). The checks happen at run time because counts are expressions: a literal and a computed count are treated alike. The `%` follows a literal, a param or parameter name, or a parenthesized expression (`50%`, `density%`, `(n * 2)%`), so it always applies to the whole count; `n * 2%` is a parse error. It is part of `scatter`'s count, not of the expression: it selects a percentage of the batch (section 6.7) and is not a value.
+**Counts.** A count is a statement-scope expression (section 5.8). Like a guard, it reads params, `width`/`height`, the parameters of the enclosing sequence, and global queries (section 5.8): a grid read at a position or `x`/`y` in a count is a compile error, as is a count that is not a number (check 21). It is evaluated each time its statement is reached, after the guard and only if the guard passed, and before the target's arguments (section 5.14); a `random` in it draws on every evaluation. The two coordinates of `place(x, y)` are statement-scope expressions like a count, held to the same check (21), and evaluated where a count is: `x` first, then `y`. The `N` of `reset(N)` is a count of retries (section 6.10). A count of `0` applies nothing (over a sequence, it runs no iteration). A count below `0` is treated as `0`, and a percentage above `100` as `100`, each with a runtime warning (section 7.4). The checks happen at run time because counts are expressions: a literal and a computed count are treated alike. The `%` follows a literal, a param or parameter name, or a parenthesized expression (`50%`, `density%`, `(n * 2)%`), so it always applies to the whole count; `n * 2%` is a parse error. It is part of `scatter`'s count, not of the expression: it selects a percentage of the batch (section 6.7) and is not a value.
 
 **Inline rules.** A target may be a rule written in place, with the grammar of a named rule minus `rule IDENT` and the signature (section 5.1): optional attributes, then a braced body. An inline rule behaves exactly as a named rule with the same attributes and body, declared in the enclosing sequence's module and applied by name; its names resolve in that module. In a sequence with parameters (section 5.14), it behaves as a rule that declares the sequence's parameters and is called with them, so it reads the values and grids of the sequence's application. To apply one rule from several places, declare it with `rule`. Diagnostics and the debugger locate an inline rule by its source position (section 10.8); the observe channel identifies statements by position, not by rule name (Appendix A).
 
@@ -1449,7 +1450,7 @@ The analysis is conservative in both directions:
 
 The warning is a compile-time **warning**, not an error (section 7.4); it is surfaced to embedders via `generator::warnings()` (Appendix A) and to CLI users on stderr.
 
-**Sequences** (section 6.10). `once S` and `settle(N) S` bound the number of **iterations**; each iteration terminates iff its body statements do, so a fixpoint statement inside the body can still diverge. `settle S` is a fixpoint mode: it terminates iff some iteration is stable. As with rules, that is the author's responsibility; the compiler flags only the case that is certain to diverge by changing dimensions (section 6.10).
+**Sequences** (section 6.10). `once S` and `settle(N) S` bound the number of **iterations**; each iteration terminates iff its body statements do, so a fixpoint statement inside the body can still diverge. A `reset(N)` bounds the retries of each iteration; a `reset` without a count retries until its guard is false, which may be never. `settle S` is a fixpoint mode: it terminates iff some iteration is stable. As with rules, that is the author's responsibility; the compiler flags only the case that is certain to diverge by changing dimensions (section 6.10).
 
 ### 6.10 Sequences
 
@@ -1473,9 +1474,9 @@ sequence main {
 ```
 sequence_decl ::= 'sequence' IDENT signature? '{' statement_list '}'   (* signature - section 5.14 *)
 ```
-A sequence may declare parameters in a signature (section 5.14), which its body statements read in their counts, guards, operation arguments, and inline rules, and pass on in the arguments of their calls; a sequence takes no attributes. The body is a `statement_list` (section 6): rule applications, sequence applications, and operation calls, each with an optional `when` guard. Rules may also be written inline in a statement (section 6). Rules and sequences share one namespace; an `apply_stmt`'s target name resolves to either one (section 7.3, check 39). A sequence may apply other sequences. A sequence that applies itself, directly or through others, is a compile error (check 38). Declaration order does not matter, and an unapplied sequence is legal, like an unused rule. An empty body is legal; every iteration of it is stable.
+A sequence may declare parameters in a signature (section 5.14), which its body statements read in their counts, guards, operation arguments, and inline rules, and pass on in the arguments of their calls; a sequence takes no attributes. The body is a `statement_list` (section 6): rule applications, sequence applications, operation calls, each with an optional `when` guard, and resets, each with a required one. Rules may also be written inline in a statement (section 6). Rules and sequences share one namespace; an `apply_stmt`'s target name resolves to either one (section 7.3, check 39). A sequence may apply other sequences. A sequence that applies itself, directly or through others, is a compile error (check 38). Declaration order does not matter, and an unapplied sequence is legal, like an unused rule. An empty body is legal; every iteration of it is stable.
 
-**Iteration.** Applying a sequence runs its body from top to bottom; one run of the body is an **iteration**. Each body statement executes as sections 6.0-6.9 specify, with its own mode, count, and guard, and sees every prior write. A sequence adds no snapshot, write mask, or pass of its own.
+**Iteration.** Applying a sequence runs its body from top to bottom; one run of the body is an **iteration**. Each body statement executes as sections 6.0-6.9 specify, with its own mode, count, and guard, and sees every prior write. A sequence adds no snapshot, write mask, or pass of its own; a reset (below) restores the state its iteration began with.
 
 **Stability.** An iteration is **stable** iff the grid stack at its end equals the stack at its start: the same dimensions, and every cell of every layer holding the same value. Stability compares states, not writes. Writing an unchanged value does not count as a change, and neither does a cell changed and changed back within the iteration. Stability is judged on the iteration just run. A stable iteration ends the statement even if a further iteration could have changed the stack through different draws (`random`, `{ any }`, `path` ties); the same holds for `settle` sweeps over a rule (section 6.7).
 
@@ -1491,7 +1492,33 @@ A sequence may declare parameters in a signature (section 5.14), which its body 
 
 **Guards.** A `when` on a sequence application gates the whole application. It is evaluated once, when the statement is reached (section 6), and so are the application's arguments (section 5.14): every iteration sees the same parameter values. A `when` on a statement inside the body is evaluated each time that statement is reached, which is once per iteration. Guards read params and `width`/`height`, so the value is constant across iterations unless the guard calls `random`, which draws on every evaluation, or reads a dimension that the body changes. Counts (section 6) are evaluated the same way.
 
-**Draw order.** A sequence application has no draw sites of its own, and the stability check draws nothing. Body statements draw per section 10.6 as each one is reached, iteration after iteration.
+**Resets.** A `reset` statement restarts the iteration it is in when its guard holds:
+
+```ls
+sequence layout {
+    bsp(into=zones, min=6, max=14)
+    everywhere carve_rooms
+    reset(20) when (nodes(map) < 6)                // too few rooms: try again
+    path(from=(rooms is Start), to=(rooms is Exit), over=map, into=marks, write=critical)
+    reset(20) when (count(marks[critical]) < 40)   // critical path too short
+    everywhere decorate
+}
+```
+
+A reset belongs to the innermost sequence whose body holds it. When it **fires**, the stack returns to the state at the start of the current iteration, the same dimensions and every cell of every layer, and the body runs again from its first statement. That run is a new **attempt** of the same iteration. Graph layers follow their sources (section 4.3). Three things are not restored:
+- **The PRNG stream.** It is not rewound, so each attempt draws on from where the last stopped, and an attempt that failed is not repeated. The output stays a pure function of (entry, seed, params) (section 7.2): failed attempts only consume draws.
+- **Arguments.** The sequence's arguments were evaluated once, when it was applied (section 5.14), so every attempt sees the same parameter values.
+- **The count of retries.** It belongs to the iteration, not to the attempt.
+
+The guard is required (check 69). It is a statement guard (section 6): evaluated when the reset is reached, in statement scope, so its global queries read the stack as the attempt has built it. A false guard passes the reset, and the body continues. Placed mid-body, a reset abandons an attempt as soon as it is known to fail, before the statements after it run.
+
+**Retries.** `reset(N)` fires at most `N` times in one iteration. Its count is evaluated when the reset is reached with its guard true, like any count (section 6). When the guard is true and the reset has already fired `N` times in this iteration, the reset is passed with a runtime warning (section 7.4), and the iteration goes on with the attempt it has. Each reset statement keeps its own tally, and every tally starts at `0` when an iteration starts, not when an attempt does. A `reset` without a count fires whenever its guard is true; like `grow` and `settle` without a count (section 6.9), it terminates only if some attempt makes its guard false.
+
+**Iterations and stability.** A fired reset ends an attempt, not an iteration. It does not count toward a `settle(N)` over the sequence, and only the attempt that completes the body is judged for stability, against the state the iteration began with. Under `settle S`, every iteration has its own retries.
+
+**The entry.** The entry is applied as `once S` (section 6), so a reset in its body restarts the run from the empty stack, under the same seed.
+
+**Draw order.** A sequence application has no draw sites of its own, and the stability check draws nothing. Body statements draw per section 10.6 as each one is reached, iteration after iteration and attempt after attempt. A reset draws only in its guard and its count; restoring the stack draws nothing.
 
 **Dimension changes.** A `settle S` without a count whose every iteration changes the grid dimensions (an unguarded `upscale` or `pad` that always grows the stack) can never reach a stable iteration, and so never terminates. The compiler does not detect this: the factors and margins are expressions evaluated at run time. Give such a `settle` a count.
 
@@ -1725,7 +1752,7 @@ The compiler must reject:
 18. **Invalid transform value.** A `rotation=` value that is not `none`/`all`, a bare `90`/`180`/`270`, or a set `{...}` of those angles; a `symmetry=` value other than `none`/`horizontal`/`vertical`/`all`; or an angle set containing a value other than 90/180/270. (An empty set `{}` and a `symmetry` set are also errors.)
 19. **Function arity.** A built-in call with the wrong number of arguments (for `count`, other than one or two; for `farthest`, other than two or three).
 20. **Function argument type.** A built-in argument of the wrong kind (e.g. `abs` of a tag); or `if` whose two branches differ in type; or `if` whose condition is not bool.
-21. **Statement-scope expression.** A count or a coordinate of `place` (section 6), or an `int` operation argument (section 6.0) that reads a grid at a position (a bare grid name, or an attribute at a cell) or `x`/`y`; or whose expression is not a `number`. Global queries are allowed (section 5.12).
+21. **Statement-scope expression.** A count, including the count of a `reset`, or a coordinate of `place` (sections 6 and 6.10), or an `int` operation argument (section 6.0) that reads a grid at a position (a bare grid name, or an attribute at a cell) or `x`/`y`; or whose expression is not a `number`. Global queries are allowed (section 5.12).
 22. **Guard scope.** A statement `when` guard that reads a grid at a position (a bare grid name, or an attribute at a cell) or `x`/`y`; or whose expression is not boolean. Global queries are allowed (section 5.12).
 23. **Derived param scope.** A derived param expression that reads a grid (at a position or through a global query), `x`/`y`, or `width`/`height`; or that forward-references a later param; or that participates in a cycle.
 24. **Derived param type.** A derived param whose expression is not a `number`.
@@ -1773,6 +1800,7 @@ The compiler must reject:
 66. **Unwritable argument.** A written value parameter (section 5.14) given a complement (`!`tag, `!.`, or `!` outside an operand of `is`), a match-only named mask, or a union of `.` with another atom; or, where the parameter occurs in a bare write-side union, given the literal `.`. The argument of a write-side cell is held to what the cell may hold (checks 15 and 47).
 67. **Value of a type variable.** In a body whose signature declares `T`, a tag value or named mask written where the tagset is `T`: in a cell of a pattern over a `grid of ?T` or `grid of T` parameter, as an operand compared or combined with a value of type `T`, or as an argument for a parameter of type `T` in a call in the body. `T` has no named values; its values come from parameters, binding cells, and reads (section 5.14).
 68. **`place` over a graph rule.** `place(x, y)` applied to a rule whose pairs are graph pairs, which have no anchor (sections 5.13 and 6.7).
+69. **Unguarded reset.** A `reset` statement without a `when` guard (section 6.10).
 
 ### 7.4 Warnings
 
@@ -1795,6 +1823,7 @@ Every warning goes to the generator's warning handler (Appendix A), formatted li
 - `pad(...)` with a margin below 0; the margin is treated as 0 (section 6.5).
 - A count below 0, treated as 0, or a `scatter` percentage above 100, treated as 100 (section 6).
 - `place(x, y)` with the anchor outside the grid; nothing applies (section 6.7).
+- `reset(N)` whose guard is true after `N` retries in one iteration; the reset is passed and the iteration continues with its last attempt (section 6.10).
 - `path(...)` or `distance(...)` with a `connectivity` other than 4 or 8; it is treated as 4 (sections 6.6 and 6.14).
 - `path(...)` with no reachable route, or an empty `from`/`to` set (section 6.6); `path` before any `resize` (zero-sized stack).
 - `bsp(...)` with `min` below 1, treated as 1; or `split` outside 0-100, clamped (section 6.11).
@@ -1912,7 +1941,7 @@ carves the cheapest corridor; equal-cost routes vary by seed, reproducibly (sect
 
 Deferred, in rough priority order:
 
-**Graphs beyond views.** The reason for the language's forward-looking design (and its name making room for more than grids). Graph layers are read-only views extracted from grids (section 4.3), read through node variables and graph names (section 5.12). Graph rules (section 5.13) write node state. Deferred beyond that: rewriting the topology itself, adding or removing nodes and edges (mission graphs generated first and laid out after); edge state, which a connector region shared by several edges makes ambiguous to write; chained edge lines (`?a -- ?b -- ?c`); a bound on graph-block size, whose matching cost grows with it; boundary writes between two nodes, `between(a, b).g = c`, which would let a graph rule write the cells that separate two nodes (opening a wall between two rooms not yet connected); bindable edges, read like nodes (`e.level is door`); directed and labelled edges; and weighted routing over a graph, a per-node `cost` for `path`'s `over=` (section 6.6). Selection by an extreme is limited to `farthest` (section 5.12), over a set given as a target; a set defined by a node condition, such as degree, is not yet an argument, and other extremes, such as the largest room, have no form yet.
+**Graphs beyond views.** The reason for the language's forward-looking design (and its name making room for more than grids). Graph layers are read-only views extracted from grids (section 4.3), read through node variables and graph names (section 5.12). Graph rules (section 5.13) write node state. Deferred beyond that: rewriting the topology itself, adding or removing nodes and edges (mission graphs generated first and laid out after); edge state, which a connector region shared by several edges makes ambiguous to write; chained edge lines (`?a -- ?b -- ?c`); a bound on graph-block size, whose matching cost grows with it; boundary writes between two nodes, `between(a, b).g = c`, which would let a graph rule write the cells that separate two nodes (opening a wall between two rooms not yet connected); bindable edges, read like nodes (`e.level is door`); directed and labelled edges; and weighted routing over a graph, a per-node `cost` for `path`'s `over=` (section 6.6). Selection by an extreme is limited to `farthest` (section 5.12), over a set given as a target; a set defined by a node condition, such as degree, is not yet an argument, and other extremes, such as the largest room, have no form yet. A whole-graph connectivity query, such as the number of components, is also deferred: with it, a `reset` guard (section 6.10) could test that a level is connected, which today takes a `path` to a marker and a `count` of it.
 
 **The structural-operation family.** `path` was the first of a family conforming to the section 6.0 envelope (predicate/grid arguments in, result written into a grid, seeded, table-resolved); `bsp`, `voronoi`, `noise`, and `distance` (sections 6.11-6.14) followed. Still deferred: flood-fill regions and MST/room-linking. The graph-generalizable members - `path`, MST, `distance` - share the `over` seam: `distance(over=g)` would stamp each node's distance over its region, the field `distance(n, t)` reads one node at a time. `distance` may also gain a signed form, negative inside the `from` region; open are whether the first inside ring is `0` or `-1`, and whether inside distance runs through inside cells only. `bsp`, `voronoi`, and `noise` are grid-native. `noise` may gain a `kind` (simplex) once that algorithm is pinned as exactly as its gradient noise. Each is a table row plus an executor; none needs a grammar change.
 
@@ -1985,7 +2014,7 @@ A single PRNG stream (`mt19937_64` in the reference implementation), seeded from
 6. **`path` statements** follow the section 6.6 draw contract: predicate passes (`from`, `to`, `passable`), per-cell `cost` (grid routes only), exactly one tie-key draw, then the start-to-goal `write` stamps.
 7. **`bsp`, `voronoi`, `noise`, and `distance` statements** follow their draw contracts (sections 6.11-6.14): `bsp`'s per-node draws in pre-order; `voronoi`'s predicate passes (`sites`, `within`), per-cell `cost` under a step metric, then one tie-key draw; `noise`'s one raw draw; `distance`'s predicate passes (`from`, `passable`) and per-cell `cost`, with no draw of its own.
 
-A sequence application (section 6.10) adds no draw sites: its body statements draw per items 2-7 as each one is reached, and the stability check draws nothing.
+A sequence application (section 6.10) adds no draw sites: its body statements draw per items 2-7 as each one is reached, and the stability check draws nothing. A `reset` draws as any guarded statement does, in its guard and then its count (item 2); restoring the stack draws nothing, and the stream is not rewound.
 
 **Draw primitives.** Every draw site maps the stream to its decision with one of the following, in unsigned 64-bit integer arithmetic. They are part of the determinism contract (section 7.2): an implementation must reproduce them exactly, so it may not substitute library equivalents such as `std::shuffle` or `std::uniform_int_distribution`.
 
@@ -2006,6 +2035,8 @@ Determinism is per (entry, seed, params, implementation version), on every platf
 ### 10.7 Sequence stability
 
 The reference approach copies the grid stack at the start of an iteration and compares it at the end. That costs one extra stack, the same order of cost as the snapshot double buffer (section 10.3). A cheaper equivalent keeps a per-(grid, cell) set of cells written during the iteration, and compares only those against their start values, plus the dimensions. It must still compare values, because a cell written back to its original value is not a change (section 6.10). Both approaches are unobservable. `once S` never needs the comparison, and neither does applying the entry (section 6).
+
+A sequence whose body holds a `reset` (section 6.10), which the compiler knows statically, needs the iteration's start state under every mode, to restore it. The copy that stability compares against serves, and a fired reset swaps it back in. The written-cell variant restores by writing back the start values of the cells written in the attempt, plus the dimensions. For the entry, the start state is the empty 0 x 0 stack.
 
 ### 10.8 Module loading
 
@@ -2131,9 +2162,9 @@ A `graph` is extracted once, when `level::graph` returns it, and is a self-conta
 
 Supporting types:
 
-- `enum class step_mode { statement, application }` - the pull granularity: one **leaf** statement per `step()`, or one rule application per `step()` (operations and atomic batches still advance whole). A leaf statement is a rule application or an operation, in the entry's body or inside a nested sequence. Applying a sequence is not itself a step, and neither is its stability check.
+- `enum class step_mode { statement, application }` - the pull granularity: one **leaf** statement per `step()`, or one rule application per `step()` (operations and atomic batches still advance whole). A leaf statement is a rule application, an operation, or a reset that fires, in the entry's body or inside a nested sequence. Applying a sequence is not itself a step, and neither is its stability check.
 - `enum class observe { off, on }` - whether the run records highlights; off costs nothing.
-- `struct stmt_frame { int index; int iteration; int iterations; }` - one level of the statement stack. `index` is the statement's position in its enclosing list (the entry's body, or a nested sequence body). `iteration` is the 0-based iteration of the enclosing sequence application (always 0 for frame 0, since the entry runs once); `iterations` is that application's evaluated count, `-1` when it runs until stable.
+- `struct stmt_frame { int index; int iteration; int iterations; int attempt; }` - one level of the statement stack. `index` is the statement's position in its enclosing list (the entry's body, or a nested sequence body). `iteration` is the 0-based iteration of the enclosing sequence application (always 0 for frame 0, since the entry runs once); `iterations` is that application's evaluated count, `-1` when it runs until stable. `attempt` is the 0-based attempt of that iteration: the number of resets fired in it so far (section 6.10).
 - `struct cell_highlight { enum class kind { match, write }; int layer; int x, y; kind what; }` - one highlighted cell: which layer/cell the last application matched or wrote. A graph-pattern binding cell or an attribute read at a cell highlights that cell in its graph's source layer (section 5.12); a graph rule highlights its assigned nodes' regions in the source layer and every cell its graph writes cover (section 5.13).
 - `struct var_binding { std::string name; int layer, x, y; std::string graph; int node; }` - one variable of the last application: its name without the `?`, its site (the binding cell, in a graph pattern its graph's source layer; `x` and `y` are -1 for a graph rule's variable, which binds a node, not a cell) and, for a node variable, the graph it ranges over and the node it bound (`graph` empty and `node` -1 otherwise).
 

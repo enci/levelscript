@@ -1,0 +1,35 @@
+// The expressions slide: a terrain from a height field, read three ways.
+tag land {
+    water   // @color=#2b6fa8
+    sand    // @color=#e3cf86
+    grass   // @color=#69b257
+    rock    // @color=#7f857c
+}
+
+layers {
+    elev:  grid of number   // @view=hidden
+    level: grid of land     // @view=fill
+}
+
+params { sea: number = 40 }
+
+// an expression in a cell: the value to write
+rule terrain { level[.] => level[(if(elev < sea, water, grass))] }
+
+// a where cell: a condition per cell
+rule hills { level[grass] where[(elev > 78)] => level[rock] }
+
+// ?h and ?g bind two cells' values; when compares them
+rule shore<rotation=all> {
+    level[water grass] elev[?h ?g]
+    when (g - h < 10)
+    => level[* sand]
+}
+
+sequence main {
+    resize(40, 26)
+    noise(into=elev, lo=0, hi=99, scale=12, octaves=3)
+    everywhere terrain
+    everywhere hills
+    everywhere shore
+}

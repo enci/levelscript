@@ -1,0 +1,53 @@
+// The rule-bodies slide: one rule, several sub-rules, combined by ordered, any and all.
+tag geo { W, F, D }
+tag deco {
+    torch   // @color=#ffb347
+    plant   // @color=#6fd08c
+    chest   // @color=#d98a3a
+    gold    // @color=#f5dd7e
+    rug     // @color=#c86b9a
+}
+
+layers {
+    zones: grid of number   // @view=hidden
+    level: grid of geo      // @view=fill
+    items: grid of deco     // @view=shape
+}
+
+rule wall_between<rotation=90> { zones[?a ?b] when (a != b) => level[* W] }
+
+// all: a door and two rugs, written together
+rule door<rotation=90> {
+    level[F W F] items[. . .] => { all
+        level[* D *]
+        items[rug * rug]
+    }
+}
+
+// ordered: the corners first, then the walls
+rule furnish<rotation=all> { ordered
+    level[W W, W F] items[* *, * .] => items[* *, * torch]
+    level[W, F] items[*, .] => { any   // a write by weight
+        (weight=8) items[*, .]
+        (weight=2) items[*, plant]
+        (weight=1) items[*, chest]
+    }
+}
+
+// any: a sub-rule by weight (3 : 1), then a match
+rule loot { any
+    (weight=3) level[F] items[.] => items[gold]
+    (weight=1) level[F F F] items[. . .] => items[* chest *]
+}
+
+sequence main {
+    resize(32, 20)
+    bsp(into=zones, min=6, max=12)
+    everywhere wall_between                 // @speed=0
+    everywhere { level[.] => level[F] }     // @speed=0
+    pad(1)
+    everywhere { level[.] => level[W] }     // @speed=0 @hold=10
+    scatter(10) door
+    everywhere furnish
+    scatter(12) loot
+}

@@ -1,0 +1,25 @@
+// The reuse slide: a generator built from a library it does not have to know about.
+use "terrain_lib.lvs"
+
+tag land {
+    water   // @color=#2b6fa8
+    sand    // @color=#e3cf86
+    grass   // @color=#69b257
+    rock    // @color=#7f857c
+}
+
+layers {
+    elev:  grid of number   // @view=hidden
+    level: grid of land     // @view=fill
+}
+
+sequence main {
+    resize(40, 26)
+    noise(into=elev, lo=0, hi=99, scale=12, octaves=3)
+    everywhere { level[.] => level[(if(elev < 40, water, grass))] }
+    everywhere { level[grass] where[(elev > 80)] => level[rock] }
+    once tidy(level, water)
+    once tidy(level, rock)
+    everywhere border(level, water, grass, sand)
+    everywhere border(g=level, inner=rock, outer=grass, edge=sand)
+}

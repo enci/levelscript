@@ -1,7 +1,9 @@
 // Slide 6: a pattern looks like the level it matches. Rooms first, at once; then one
 // 3x3 rule, drawn as the corner it finds, lights every inner corner of every room.
 tag geo { W, F, D }
-tag deco { torch }
+tag deco {
+    T // @name=torch
+}
 
 layers {
     zones: grid of number   // @view=hidden
@@ -15,13 +17,13 @@ rule wall_between<rotation=90> {
 
 rule corner<rotation=all> {
     level[
-        W W W
-        W F F
+        W W W 
+        W F F 
         W F F ]
     =>
     decor[
-        * * *
-        * torch *
+        * * * 
+        * T * 
         * * * ]
 }
 

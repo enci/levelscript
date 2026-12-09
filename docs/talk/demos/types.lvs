@@ -1,0 +1,34 @@
+// The declarations slide: tags, layers and params, the types the rest of the program is checked against.
+tag geo {
+    wall    // @color=#2c4a42
+    floor   // @color=#cfe3a6
+    door    // @color=#e0a458
+}
+tag loot { chest, key }
+
+layers {
+    zones: grid of number   // @view=hidden
+    level: grid of geo      // @view=fill
+    items: grid of loot     // @view=shape
+}
+
+params {
+    size: number = 30
+    doors: number = 16
+    loot = doors / 4
+}
+
+rule wall_between<rotation=90> { zones[?a ?b] when (a != b) => level[* wall] }
+rule door<rotation=90> { level[floor wall floor] => level[* door *] }
+rule stock { level[floor] items[.] => { any items[chest]  items[key] } }
+
+sequence main {
+    resize(size, size * 2 / 3)
+    bsp(into=zones, min=4, max=8)
+    everywhere wall_between                 // @speed=0
+    everywhere { level[.] => level[floor] } // @speed=0
+    pad(1)
+    everywhere { level[.] => level[wall] }  // @speed=0
+    scatter(doors) door
+    scatter(loot) stock
+}

@@ -48,6 +48,10 @@ h1 { font-size: 132px; font-weight: 800; letter-spacing: -3px; line-height: 1;
      background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 h2 { font-size: 64px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; color: var(--ls-yellow); margin-bottom: 30px; }
 h2 .k { color: var(--muted); font-weight: 500; }
+/* slide 5's sum, in the title line: a grid plus a graph is love, all in one green */
+.eq { display: inline-flex; align-items: center; gap: 0.2em; margin: 0 0.2em; font-size: 0.5em; font-weight: 500;
+  vertical-align: 0.06em; color: var(--ls-green); -webkit-text-fill-color: var(--ls-green); }
+.eq svg { width: 1.05em; height: 1.05em; }
 h3 { font-size: 34px; font-weight: 650; color: var(--ls-green); margin-bottom: 14px; }
 p, li { font-size: 34px; line-height: 1.4; }
 .muted { color: var(--muted); }
@@ -123,6 +127,7 @@ pre.code .part { display: block; margin: 0 -14px; padding: 2px 12px; border-radi
   border: 2px solid var(--part); background: color-mix(in srgb, var(--part) 9%, transparent); }
 .part-tags   { --part: #ffb286; }
 .part-layers { --part: #6fd8c0; }
+.part-params { --part: #f0e07a; }
 .part-rules  { --part: #8fd3ff; }
 .part-seq    { --part: #c9a7ff; }
 .partlegend { display: flex; gap: 10px 28px; flex-wrap: wrap; font-size: 21px; margin-top: 14px; }
@@ -241,7 +246,7 @@ pre.code.typed-err { color: var(--text); border-color: rgba(255, 92, 138, 0.45);
 .lw.bare .canvas-wrap { border: 0; background: none; padding: 0; }
 /* the status under the controls rather than over the map, so the running statement has a whole line */
 .lw .status.line { position: static; display: block; max-width: none; margin-top: 0.5rem; padding: 0; background: none; color: var(--muted); }
-.lw.compact .status.line { display: none; }
+.lw.compact .status.line { font-size: 0.8em; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the 3D slide's own inspector (idea3d.js), in the shared look */
 .i3 .cell-tip { position: absolute; z-index: 3; pointer-events: none; font: 0.72rem/1.45 var(--mono); color: var(--text);
   background: var(--tip-bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.35rem 0.6rem; white-space: nowrap; }

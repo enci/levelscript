@@ -875,3 +875,31 @@ path(from=(rooms is Start), to=(rooms is Exit), into=marks, write=route)
 ```
 
 See also: where, tag
+
+## reset
+
+Start a sequence's iteration over while a condition holds: generate, test, and try again.
+
+When its `when` guard is true, everything the iteration has done is undone, and the sequence's body runs again from its first statement. The guard is required.
+
+- `reset(N)` - at most N retries in one iteration. If the guard still holds after N, the reset is passed with a warning, and the run goes on with the last attempt.
+- `reset` - retry until the guard is false. Make sure it can become false, or the run never ends.
+- It restarts the innermost sequence it is in, including the grid size and every layer. Statements outside that sequence are not undone. In the entry, it starts over from the empty grid.
+- Random numbers are not rewound, so each attempt is different, and the result is still the same for the same seed.
+- A sequence's arguments are not evaluated again: every attempt sees the same values.
+- A retry does not count as an iteration of `settle(N)`.
+
+```ls
+sequence layout {
+    bsp(into=zones, min=6, max=14)
+    everywhere carve_rooms
+    reset(20) when (nodes(map) < 6)                // too few rooms: try again
+    path(from=(rooms is Start), to=(rooms is Exit), over=map, into=marks, write=critical)
+    reset(20) when (count(marks[critical]) < 40)   // critical path too short
+    everywhere decorate
+}
+```
+
+Put a reset right after the statement whose result it tests, so a failed attempt stops early.
+
+See also: when, sequence, settle, count

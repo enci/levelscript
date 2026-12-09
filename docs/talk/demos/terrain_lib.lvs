@@ -1,0 +1,11 @@
+// A library: no tagset, no layer; T is the tagset of the caller's grid
+
+// a band of `edge` where `inner` meets `outer`
+rule border(?g: grid of ?T, ?inner: T, ?outer: T, ?edge: T) <rotation=all> {
+    g[inner outer] => g[* edge]
+}
+
+// remove the one-cell spurs of `t`, until there are none
+sequence tidy(?g: grid of ?T, ?t: T) {
+    settle <rotation=90> { g[?o t ?o] when (o != t) => g[* (o) *] }
+}

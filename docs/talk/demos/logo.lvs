@@ -1,0 +1,90 @@
+// The nutshell slide: the LevelScript logo, drawn by LevelScript.
+// An 8x8 glyph stamped by one rule, blown up, its corners rounded by two rules
+// (one by a formula, one by a pattern in every rotation), then shaded along the diagonal.
+tag logo {
+    F   // @name=front  @color=#3fc46e
+    B   // @name=back   @color=#298e55
+    solid = F|B
+}
+
+// the gradient of img/levelscript.svg, in six bands from the top left
+tag paint {
+    f1  // @color=#d7d97b
+    f2  // @color=#9ad076
+    f3  // @color=#5dc871
+    f4  // @color=#37bb6f
+    f5  // @color=#27a870
+    f6  // @color=#179571
+    b1  // @color=#879a5d
+    b2  // @color=#62965a
+    b3  // @color=#3c9157
+    b4  // @color=#248855
+    b5  // @color=#1b7c56
+    b6  // @color=#117157
+}
+
+layers {
+    shape: grid of logo     // @view=fill
+    art:   grid of paint    // @view=fill
+    dx:    grid of number   // @view=hidden
+    dy:    grid of number   // @view=hidden
+}
+
+// the outline's big corners, radius 6. In half cells (no fractions): how far each cell
+// lies past the straight part of the edge, across and down; a cell goes if that is over 12
+rule offset_x { dx[.] => dx[(max(0, abs(2 * x + 1 - width) - (width - 12)))] }
+rule offset_y { dy[.] => dy[(max(0, abs(2 * y + 1 - height) - (height - 12)))] }
+rule round_outer { shape[solid] dx[?a] dy[?b] where[(a * a + b * b > 144)] => shape[.] }
+
+// every other corner that sticks out: written once, matched in all four orientations
+rule round_inner<rotation=all> {
+    shape[
+        . .     . .,
+        . solid solid solid,
+        . solid solid solid,
+        . solid solid solid]
+    =>
+    shape[
+        * * * *,
+        * . . *,
+        * . * *,
+        * * * *]
+}
+
+// shading: the band by x + y, the colour by front or back
+rule shade { ordered
+    shape[F] where[(x + y < 1 * (width + height) / 6)] => art[f1]
+    shape[F] where[(x + y < 2 * (width + height) / 6)] => art[f2]
+    shape[F] where[(x + y < 3 * (width + height) / 6)] => art[f3]
+    shape[F] where[(x + y < 4 * (width + height) / 6)] => art[f4]
+    shape[F] where[(x + y < 5 * (width + height) / 6)] => art[f5]
+    shape[F] => art[f6]
+    shape[B] where[(x + y < 1 * (width + height) / 6)] => art[b1]
+    shape[B] where[(x + y < 2 * (width + height) / 6)] => art[b2]
+    shape[B] where[(x + y < 3 * (width + height) / 6)] => art[b3]
+    shape[B] where[(x + y < 4 * (width + height) / 6)] => art[b4]
+    shape[B] where[(x + y < 5 * (width + height) / 6)] => art[b5]
+    shape[B] => art[b6]
+}
+
+sequence main {
+    resize(8, 8)
+    once {
+        shape[.] => shape[
+            F F . F F B B B,
+            F F . F F B B B,
+            F F . F F . . .,
+            F F . F F B F F,
+            F F . F F B F F,
+            F F . . . . F F,
+            F F B B B B F F,
+            F F B B B B F F]
+    }
+    upscale(4, 4)
+    everywhere offset_x         // @speed=0
+    everywhere offset_y         // @speed=0
+    everywhere round_outer
+    pad(1)
+    everywhere round_inner
+    everywhere shade
+}
