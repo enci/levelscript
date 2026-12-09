@@ -98,12 +98,22 @@
     return css;
   }
 
-  // A cell's background runs across the whitespace up to the next cell on the same line, so a
-  // row reads as a solid strip even when columns are aligned with several spaces. The last cell
-  // of a row covers just the one whitespace character after it, never a `]` or a comment.
+  // A cell's background runs across the whitespace (and a separating comma) after it, up to the
+  // next cell on the same line, so a row reads as a solid strip even when columns are aligned with
+  // several spaces. The last cell of a row takes its trailing whitespace too, up to the `]` or the
+  // end of the line, but never a comment or the spaces before one.
   // Port of applyDecorations/cellLen in extension/src/decorations.ts.
   // colorFor (optional): { name, tag } for a tag value (tag: its tagset) or { number } for a number cell -> a CSS colour,
-  // or nothing for the palette colour. Named masks, `*` and `.` always use the palette.
+  // or nothing for the palette colour. Named masks, `*`, `.` and hashed cells (tag -4: variables,
+  // computed cells, unknown names; value = a palette slot) always use the palette.
+  // How many characters after a cell its background takes: `rest` is the line after the cell,
+  // `gap` the distance to the next cell on that line (-1: none). Port of cellTail in decorations.ts.
+  function cellTail(rest, gap) {
+    const run = /^[ \t]*,?[ \t]*/.exec(rest)[0];
+    if (gap >= 0 && run.length === gap) return gap;
+    return rest.startsWith('//', run.length) ? run.replace(/[ \t]+$/, '').length : run.length;
+  }
+
   function cellRanges(src, insp, editor, fileName, colorFor) {
     const tags = (insp.symbols && insp.symbols.tags) || [];
     const hook = info => (colorFor && colorFor(info)) || null;
@@ -115,19 +125,15 @@
       if (t.tag === -1) color = 'var(--cell-any)';
       else if (t.tag === -2) color = 'var(--cell-empty)';
       else if (t.tag === -3) color = hook({ number: t.value }) || paletteColor(t.value);
+      else if (t.tag === -4) color = paletteColor(t.value);
       else {
         const v = tags[t.tag] && tags[t.tag].values[t.value];
         color = (v && hook({ name: v.name, tag: tags[t.tag].name })) || paletteColor(t.value + t.tag * 12);
       }
       const from = offsetOf(ix, t.line, t.col - 1);
       const end = offsetOf(ix, t.line, t.col - 1 + t.len);
-      let to = end;
-      const next = toks[k + 1];
-      if (next && next.line === t.line) {
-        const ns = offsetOf(ix, next.line, next.col - 1);
-        if (ns > end && /^[ \t]+$/.test(src.slice(end, ns))) to = ns;
-        else if (src[end] === ' ' || src[end] === '\t') to = end + 1;
-      } else if (src[end] === ' ' || src[end] === '\t') to = end + 1;
+      const to = end + cellTail(src.slice(end, offsetOf(ix, t.line + 1, 0)), toks[k + 1] && toks[k + 1].line === t.line
+        ? offsetOf(ix, t.line, toks[k + 1].col - 1) - end : -1);
       if (to > from) out.push({ from, to, color });
     });
 

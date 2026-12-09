@@ -211,13 +211,12 @@ export function init(lab) {
     d.setAttribute('aria-labelledby', 'gist-notice-title');
     d.innerHTML =
       '<h2 id="gist-notice-title">Saving a public gist</h2>' +
-      '<p>A public gist can be seen by anyone on GitHub and is listed on your GitHub profile.</p>' +
-      '<p>Public LevelScript gists saved from the lab are also <strong>collected in the LevelScript gallery</strong>, ' +
+      '<p>Public LevelScript gists saved from the lab are <strong>collected in the LevelScript gallery</strong>, ' +
         'where anyone can open them, and <strong>used for research</strong> on how people write level generators. ' +
         'The research was approved by an ethics committee.</p>' +
       '<p>What is collected: the gist (its script and later versions), your GitHub username, and when it was saved. ' +
         'Secret gists are not collected.</p>' +
-      '<p>To take a script out again, delete the gist on GitHub. Questions: ' +
+      '<p>To remove a script, delete the gist on GitHub. Questions: ' +
         '<a href="' + ISSUES_URL + '" target="_blank" rel="noopener">open an issue</a>.</p>' +
       '<form method="dialog" class="gist-notice-buttons">' +
         '<button value="cancel" formnovalidate>Cancel</button>' +

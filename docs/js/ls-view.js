@@ -252,8 +252,10 @@
   // o: canvas, and optionally tip, chips, legend, status (elements the view fills);
   //    views {layer: view}  the host's starting views, over @view (the deck's slides)
   //    colors {value: css}  colours over every default (the deck's last slide)
-  //    graphs {name: {show, color, alpha}}  the overlay per graph layer: shown, the tag layer its
-  //                         nodes take their colour from, its opacity (a chip toggles `show`)
+  //    graphs {name: {show, color, alpha, prisms}}  the overlay per graph layer: shown, the tag
+  //                         layer its nodes take their colour from, its opacity, its regions marked
+  //                         (a chip toggles `show`); a graph the host leaves out starts from its @view
+  //    preview 'flat'|'stack'  the host's starting view, over @preview (spec B.11)
   //    graphOf(name)        the graph layer's extraction at the current state (run_graph)
   //    bare                 no background, no grid lines: empty cells show what is behind
   //    declared             draw strictly in declaration order, not squares-marks-borders
@@ -263,6 +265,7 @@
       this.o = Object.assign({ views: {}, colors: {}, graphs: {}, extras: true }, o);
       this.canvas = o.canvas;
       this.userViews = {};   // what the chips switched: layer -> view, until the layer's @view changes
+      this.hostGraphs = new Set(Object.keys(this.o.graphs));   // graphs the host set, over @view
       this.rampRange = {};   // number layer -> { lo, hi } seen so far in this run
       this.last = null; this.ms = undefined; this.geom = null; this.hoverAt = null;
       this.setInspection(null);
@@ -288,9 +291,9 @@
     setInspection(insp, sources) {
       this.insp = insp;
       const dirs = (insp && insp.directives) || [];
-      const prevViews = this.dirViews || {};
+      const prevViews = this.dirViews || {}, prevPreview = this.dirPreview;
       this.speeds = {}; this.holds = {}; this.dirColors = {}; this.colorKey = {};
-      this.dirViews = {}; this.tilesets = {};
+      this.dirViews = {}; this.tilesets = {}; this.dirPreview = '';
       dirs.forEach(d => {
         const t = d.target;
         // a value's @name, per tagset: two tagsets may both have a D, one a door, one a decoration
@@ -300,6 +303,7 @@
         if (d.key === 'hold') this.holds[t.owner + '#' + t.index] = +d.value;
         if (d.key === 'view') this.dirViews[t.name] = d.value;
         if (d.key === 'tileset') this.tilesets[t.name] = d.value;
+        if (d.key === 'preview') this.dirPreview = d.value;
       });
       Object.keys(this.userViews).forEach(n => { if (this.dirViews[n] !== prevViews[n]) delete this.userViews[n]; });
       this.valueIndex = {}; this.layerTag = {}; this.slots = {}; this.tagValues = {};
@@ -324,7 +328,19 @@
         this.tagValues[l.type].forEach((v, i) => { this.valueIndex[l.name][v] = i; });
       });
       this.graphNames = (sym.graphs || []).map(g => g.name);
-      this.graphNames.forEach(n => { if (!this.o.graphs[n]) this.o.graphs[n] = { show: false }; });
+      // a graph starts from its @view (spec B.10): hidden unless it asks; the chips' choice holds
+      // until the @view changes
+      this.graphNames.forEach(n => {
+        if (this.hostGraphs.has(n) || (this.o.graphs[n] && this.dirViews[n] === prevViews[n])) return;
+        const v = this.dirViews[n];
+        this.o.graphs[n] = { show: v === 'nodes' || v === 'regions', prisms: v === 'regions', wanted: v !== 'hidden' };
+      });
+      // the starting view (spec B.11): the host's, else @preview; the 3D chip's choice holds until
+      // @preview changes
+      if (insp && this.dirPreview !== prevPreview) {
+        const stack = (this.o.preview || this.dirPreview) === 'stack';
+        if (stack !== !!this.want3D && (!stack || (this.o.allow3d !== false && hasWebGL()))) this.set3D(stack);
+      }
       this.stmts = {};
       Object.values(sources || {}).forEach(src => {
         const lines = src.split('\n');
@@ -529,6 +545,15 @@
       const px = id => ox + (sx[id] / n[id] + 0.5) * cs, py = id => oy + (sy[id] / n[id] + 0.5) * cs;
       const colLayer = o.color && lvl.layers.find(l => l.name === o.color);
       g.save(); g.globalAlpha = o.alpha || 1; g.lineCap = 'round';
+      // @view=regions (spec B.10): each node's region tinted under it
+      if (o.prisms) {
+        g.save(); g.globalAlpha = (o.alpha || 1) * 0.28;
+        gd.cells.forEach((id, i) => {
+          if (id < 0) return;
+          g.fillStyle = paletteAt(id); g.fillRect(ox + (i % w) * cs, oy + Math.floor(i / w) * cs, cs, cs);
+        });
+        g.restore();
+      }
       [[8, 'rgba(0,0,0,0.6)'], [4, '#f5dd7e']].forEach(([lw, col]) => {
         g.lineWidth = lw * k; g.strokeStyle = col; g.beginPath();
         gd.adj.forEach((nb, a) => nb.forEach(b => { if (b > a) { g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); } }));
@@ -596,14 +621,14 @@
         name.textContent = n + ' ⬡'; name.title = 'Show or hide the graph ' + n + ' over the grid';
         name.onclick = () => { o.show = !o.show; redraw(); };
         c.appendChild(name);
-        // in 3D, the graph's nodes alone, or each over a prism of its region, up from the layer it is read from
-        if (this.s3) {
+        // the graph's nodes alone, or each over its region: tinted flat, a prism in 3D (spec B.10)
+        {
           const menu = document.createElement('select');
-          menu.className = 'chip-view'; menu.title = 'How the graph is drawn in 3D';
+          menu.className = 'chip-view'; menu.title = 'How the graph is drawn';
           menu.setAttribute('aria-label', 'Graph view of ' + n);
-          [['nodes', 'nodes'], ['prisms', 'prisms']].forEach(([v, t]) => menu.add(new Option(t, v)));
-          menu.value = o.prisms ? 'prisms' : 'nodes';
-          menu.onchange = () => { o.prisms = menu.value === 'prisms'; menu.blur(); redraw(); };
+          ['nodes', 'regions'].forEach(v => menu.add(new Option(v, v)));
+          menu.value = o.prisms ? 'regions' : 'nodes';
+          menu.onchange = () => { o.prisms = menu.value === 'regions'; menu.blur(); redraw(); };
           c.appendChild(menu);
         }
         box.appendChild(c);
@@ -636,8 +661,9 @@
         if (!this.want3D || this.s3) return this.s3;
         try { this.s3 = new m.Stack3D(this, this.canvas.parentElement, this.o.opts3d || {}); }
         catch (e) { this.want3D = false; this.setStatus('3D needs WebGL, which this browser has turned off', true); return null; }
-        // a graph is a plate of its own in 3D: show them all, the chips still hide them
-        (this.graphNames || []).forEach(n => { this.o.graphs[n].show = true; });
+        // a graph is a plate of its own in 3D: show them all but those @view=hidden keeps
+        // hidden (spec B.10), the chips still hide them
+        (this.graphNames || []).forEach(n => { if (this.o.graphs[n].wanted !== false) this.o.graphs[n].show = true; });
         this.canvas.style.visibility = 'hidden';
         this.chipsKey = '';
         redraw();
