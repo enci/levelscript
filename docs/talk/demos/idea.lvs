@@ -4,7 +4,7 @@ tag geo { W, F, D }
 layers {
     zones: grid of number
     level: grid of geo      // @view=fill
-    map:   graph of level(nodes=F, edges=D)
+    rooms:   graph of level(nodes=F, edges=D)
 }
 
 rule wall_between<rotation=90> {
@@ -13,7 +13,7 @@ rule wall_between<rotation=90> {
 
 rule connect<rotation=90> {
     level[F W F]
-    map[?a * ?b]
+    rooms[?a * ?b]
     when (!reachable(a, b))
     =>
     level[* D *]

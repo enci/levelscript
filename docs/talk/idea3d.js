@@ -21,7 +21,7 @@ export class Idea3D {
     this.stateEl = host.querySelector('.state'); this.errEl = host.querySelector('.err');
     // the site's look for this program: colours, views and the graph, from the compiler
     this.view = new LV.View({ canvas: document.createElement('canvas'), tip: host.querySelector('.cell-tip'),
-      graphs: { map: { show: true, prisms: true } }, graphOf: n => this.id >= 0 ? JSON.parse(this.mod.run_graph(this.id, n)) : null });
+      graphs: { rooms: { show: true, prisms: true } }, graphOf: n => this.id >= 0 ? JSON.parse(this.mod.run_graph(this.id, n)) : null });
     this.ready = this.init();
   }
 

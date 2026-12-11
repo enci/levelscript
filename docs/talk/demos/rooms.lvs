@@ -1,13 +1,13 @@
 tag geo  { W, F, D }
-tag room { start, exit, boss, reward }
+tag role { start, exit, boss, reward }
 tag mark { crit }
 
 layers {
     zones: grid of number   // @view=border
     level: grid of geo      // @view=fill
-    rooms: grid of room
+    roles: grid of role
     route: grid of mark     // @view=shape
-    map:   graph of level(nodes=F, edges=D)
+    rooms:   graph of level(nodes=F, edges=D)
 }
 
 rule wall_between<rotation=90> {
@@ -17,30 +17,30 @@ rule wall_between<rotation=90> {
 // a door between two rooms that are not yet connected
 rule connect<rotation=90> {
     level[F W F]
-    map[?a * ?b]
+    rooms[?a * ?b]
     when (!reachable(a, b))
     =>
     level[* D *]
 }
 
-rule add_start { map { ?n } when (n.degree == 1) => n.rooms = start }
+rule add_start { rooms { ?n } when (n.degree == 1) => n.roles = start }
 
 rule add_exit {
-    map { ?n }
-    when (n.degree == 1 && farthest(n, rooms[start]))
+    rooms { ?n }
+    when (n.degree == 1 && farthest(n, roles[start]))
     =>
-    n.rooms = exit
+    n.roles = exit
 }
 
 rule add_boss {
-    map { ?e -- ?b }
-    when (e.rooms is exit && b.rooms is .)
+    rooms { ?e -- ?b }
+    when (e.roles is exit && b.roles is .)
     =>
-    b.rooms = boss
+    b.roles = boss
 }
 
 rule add_reward {
-    map { ?n } when (n.degree == 1 && n.rooms is .) => n.rooms = reward
+    rooms { ?n } when (n.degree == 1 && n.roles is .) => n.roles = reward
 }
 
 sequence layout {
@@ -63,5 +63,5 @@ sequence roles {
 sequence main {
     once layout
     once roles
-    path(from=(rooms is start), to=(rooms is exit), over=map, into=route, write=crit)
+    path(from=(roles is start), to=(roles is exit), over=rooms, into=route, write=crit)
 }

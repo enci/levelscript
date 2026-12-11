@@ -3,7 +3,7 @@ tag geo { W, F, D }
 layers {
     zones: grid of number   // @view=border
     level: grid of geo      // @view=fill
-    map:   graph of level(nodes=F, edges=D)
+    rooms:   graph of level(nodes=F, edges=D)
 }
 
 rule wall_between<rotation=90> {

@@ -14,7 +14,7 @@ tag role { start, boss, item, shop, secret }
 layers {
     plan:  grid of plan     // @view=fill
     roles: grid of role     // @view=shape
-    map:   graph of plan(nodes=R, edges=D)
+    rooms:   graph of plan(nodes=R, edges=D)
 }
 
 // the start room, in the middle of the floor
@@ -41,10 +41,10 @@ rule spread<rotation=all> {
 }
 
 rule add_boss {
-    map { ?n } when (n.degree == 1 && n.roles is . && farthest(n, roles[start])) => n.roles = boss
+    rooms { ?n } when (n.degree == 1 && n.roles is . && farthest(n, roles[start])) => n.roles = boss
 }
-rule add_item { map { ?n } when (n.degree == 1 && n.roles is .) => n.roles = item }
-rule add_shop { map { ?n } when (n.degree == 1 && n.roles is .) => n.roles = shop }
+rule add_item { rooms { ?n } when (n.degree == 1 && n.roles is .) => n.roles = item }
+rule add_shop { rooms { ?n } when (n.degree == 1 && n.roles is .) => n.roles = shop }
 
 // the secret room: an empty slot with rooms on three sides, joined to all three
 rule add_secret<rotation=all> {

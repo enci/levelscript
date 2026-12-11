@@ -29,7 +29,7 @@
 static void usage(char const* argv0) {
     std::cerr << "Usage: " << argv0
               << " [--seed N] [--entry name] [--param name=value ...] [--inspect | --profile]\n"
-              << "       [--png out.png [--scale N]] <file.lvs>\n"
+              << "       [--png out.png [--scale N] | --json] <file.lvs>\n"
               << "       " << argv0 << " --check [--seed N] [--param name=value ...] <file.lvs>\n"
               << "       " << argv0 << " --ast [--no-spans] <file.lvs>\n"
               << "       " << argv0 << " --version\n"
@@ -42,7 +42,10 @@ static void usage(char const* argv0) {
               << "           instead of the level\n"
               << "  --png    write the level as an image instead of printing it, drawn from\n"
               << "           the debugger's <file.lvs>.json (Tile and Color layers); --scale\n"
-              << "           sizes each tile pixel (default 1)\n";
+              << "           sizes each tile pixel (default 1)\n"
+              << "  --json   print the level as JSON instead: every grid layer, cell by cell,\n"
+              << "           and every graph layer derived from it (nodes, regions, edges);\n"
+              << "           for figures and other tools\n";
 }
 
 static void print_level(ls::level const& lv, std::ostream& out) {
@@ -61,6 +64,81 @@ static void print_level(ls::level const& lv, std::ostream& out) {
         }
         out << '\n';
     }
+}
+
+// --json: the level as data for figures and other tools. Rows are y, top first.
+//   {"file","entry","seed","width","height",
+//    "layers":[{"name","kind":"tags"|"number","cells":[[...row]...]}],
+//    "graphs":[{"name","source","nodes":[{"id","size"}],"edges":[[a,b]...],
+//               "node_of":[[...row]...]}]}
+// A tag cell is its value name, "." when empty, "a|b" for a union; a number
+// cell is its number, null when empty. node_of is -1 where no node covers
+// the cell. Each edge is listed once, a < b.
+static void json_string(std::ostream& out, std::string const& s) {
+    out << '"';
+    for (char c : s) {
+        if (c == '"' || c == '\\') out << '\\' << c;
+        else if ((unsigned char)c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); out << b; }
+        else out << c;
+    }
+    out << '"';
+}
+
+static void print_json(ls::level const& lv, std::string const& file,
+                       std::string const& entry, uint64_t seed, std::ostream& out) {
+    int const w = lv.width(), h = lv.height();
+    out << "{\"file\":";  json_string(out, file);
+    out << ",\"entry\":"; json_string(out, entry);
+    out << ",\"seed\":" << seed << ",\"width\":" << w << ",\"height\":" << h;
+    out << ",\n\"layers\":[";
+    for (int i = 0; i < lv.layer_count(); ++i) {
+        ls::grid g = lv.layer(i);
+        out << (i ? ",\n" : "\n") << "{\"name\":"; json_string(out, lv.layer_name(i));
+        out << ",\"kind\":\"" << (g.is_number() ? "number" : "tags") << "\",\"cells\":[";
+        for (int y = 0; y < h; ++y) {
+            out << (y ? ",\n " : "\n ") << '[';
+            for (int x = 0; x < w; ++x) {
+                if (x) out << ',';
+                if (g.is_empty(x, y)) { out << (g.is_number() ? "null" : "\".\""); continue; }
+                int v = g.at(x, y);
+                if (g.is_number()) { out << v; continue; }
+                std::string names;
+                for (int b = 0; b < 31; ++b)
+                    if (v & (1 << b)) {
+                        std::string n = g.valueName(1 << b);
+                        if (n.empty()) continue;
+                        if (!names.empty()) names += '|';
+                        names += n;
+                    }
+                json_string(out, names.empty() ? "." : names);
+            }
+            out << ']';
+        }
+        out << "]}";
+    }
+    out << "],\n\"graphs\":[";
+    for (int i = 0; i < lv.graph_count(); ++i) {
+        std::string gname = lv.graph_name(i);
+        ls::graph g = lv.graph(gname);
+        out << (i ? ",\n" : "\n") << "{\"name\":"; json_string(out, gname);
+        out << ",\"source\":"; json_string(out, lv.graph_source(i));
+        out << ",\"nodes\":[";
+        for (int n = 0; n < g.node_count(); ++n)
+            out << (n ? "," : "") << "{\"id\":" << n << ",\"size\":" << g.node_size(n) << '}';
+        out << "],\"edges\":[";
+        bool first = true;
+        for (int n = 0; n < g.node_count(); ++n)
+            for (int m : g.neighbors(n))
+                if (n < m) { out << (first ? "" : ",") << '[' << n << ',' << m << ']'; first = false; }
+        out << "],\"node_of\":[";
+        for (int y = 0; y < h; ++y) {
+            out << (y ? ",\n " : "\n ") << '[';
+            for (int x = 0; x < w; ++x) out << (x ? "," : "") << g.node_at(x, y);
+            out << ']';
+        }
+        out << "]}";
+    }
+    out << "]}\n";
 }
 
 // --check: the file's test directives (spec Appendix B). Runs `entry` with
@@ -252,7 +330,7 @@ int main(int argc, char* argv[]) {
     std::string path;
     std::string entry_name = "main";   // a tool convention, not the language's
     std::vector<std::pair<std::string, int>> params;
-    bool inspect = false, check = false, profile = false;
+    bool inspect = false, check = false, profile = false, json = false;
     bool ast = false, spans = true;
     std::string png_path;
     int png_scale = 1;
@@ -274,6 +352,8 @@ int main(int argc, char* argv[]) {
             spans = false;
         } else if (arg == "--seed" && i + 1 < argc) {
             seed = (uint64_t)std::stoull(argv[++i]);
+        } else if (arg == "--json") {
+            json = true;
         } else if (arg == "--png" && i + 1 < argc) {
             png_path = argv[++i];
         } else if (arg == "--scale" && i + 1 < argc) {
@@ -350,6 +430,10 @@ int main(int argc, char* argv[]) {
         std::chrono::high_resolution_clock::now().time_since_epoch().count());
     if (profile) return profile_run(source, name, gen, entry, s, params);
     ls::level lv = gen.generate(entry, s, params);
+    if (json) {
+        print_json(lv, name, entry_name, s, std::cout);
+        return 0;
+    }
     if (!png_path.empty()) {
         load_builtin_tilesets();
         std::vector<std::pair<std::string, bool>> grids;

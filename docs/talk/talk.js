@@ -386,14 +386,14 @@
       // the decorated roguelike: the plain one, then painted into a tiles grid from the Micro sheet
       return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike_decorated.lvs', entry: 'main_decorated', seed: 42,
         autoplay: true, loop: true, declared: true,   // every layer on, in declaration order: the tiles (declared last) on top
-        graph: 'map', graphColor: 'rooms', graphAlpha: 0.75 })];   // the room graph over the tiles, see-through
+        graph: 'rooms', graphColor: 'roles', graphAlpha: 0.75 })];   // the room graph over the tiles, see-through
     },
     // three games' generators, finished; regenerate gives each a new seed
     motivation(el) {
       const ws = [
         new Live(el.querySelector('.wa'), { file: 'sample:games/spelunky.lvs', seed: 42, compact: true }),
         new Live(el.querySelector('.wb'), { file: 'sample:games/nuclear.lvs', seed: 42, compact: true }),
-        new Live(el.querySelector('.wc'), { file: 'sample:games/isaac.lvs', seed: 1, compact: true, graph: 'map', graphColor: 'roles' })
+        new Live(el.querySelector('.wc'), { file: 'sample:games/isaac.lvs', seed: 1, compact: true, graph: 'rooms', graphColor: 'roles' })
       ];
       // they build as the slide opens (autoplay: again on each visit)
       ws.forEach(w => { w.o.autoplay = true; w.ready.then(() => { if (w.visible()) w.play(); }); });
@@ -403,9 +403,9 @@
       return ws;
     },
     problem(el) {
-      const opts = { file: 'rooms.lvs', seed: 3, compact: true, views: { zones: 'hidden', route: 'hidden', rooms: 'hidden' } };
+      const opts = { file: 'rooms.lvs', seed: 3, compact: true, views: { zones: 'hidden', route: 'hidden', roles: 'hidden' } };
       const a = new Live(el.querySelector('.wa'), opts);
-      const b = new Live(el.querySelector('.wb'), Object.assign({}, opts, { graph: 'map', graphColor: 'rooms', views: { zones: 'hidden', route: 'hidden', rooms: 'hidden', level: 'faint' } }));
+      const b = new Live(el.querySelector('.wb'), Object.assign({}, opts, { graph: 'rooms', graphColor: 'roles', views: { zones: 'hidden', route: 'hidden', roles: 'hidden', level: 'faint' } }));
       [a, b].forEach(w => w.ready.then(() => w.act('finish')));
       // one seed for both, so they stay the same level
       el.querySelector('.reseedall').addEventListener('click', () => {
@@ -477,12 +477,12 @@
     },
     // slide 14: doors placed with no graph query; the graph follows
     view(el) {
-      return [new Live(el.querySelector('.w'), { file: 'view.lvs', seed: 3, skip: 4, graph: 'map',
+      return [new Live(el.querySelector('.w'), { file: 'view.lvs', seed: 3, skip: 4, graph: 'rooms',
         code: el.querySelector('pre'), codeRange: [[13, 14], [16, 22]], views: { zones: 'hidden' } })];
     },
     graph(el) {
-      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, skip: 4, graph: 'map',
-        code: el.querySelector('pre'), codeRange: [[17, 24], [46, 54]], views: { zones: 'hidden', rooms: 'hidden', route: 'hidden' } })];
+      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'layout', seed: 3, skip: 4, graph: 'rooms',
+        code: el.querySelector('pre'), codeRange: [[17, 24], [46, 54]], views: { zones: 'hidden', roles: 'hidden', route: 'hidden' } })];
     },
     // slide 21: three mistakes, compiled for real; the errors are the compiler's own text
     typed(el) {
@@ -550,8 +550,8 @@
       return [new Live(el.querySelector('.w'), { file: 'reset.lvs', seed: 2, code: el.querySelector('pre'), codeRange: [[16, 27]] })];
     },
     graphrules(el) {
-      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'main', seed: 3, skip: 7, graph: 'map', graphColor: 'rooms',
-        code: el.querySelector('pre'), codeRange: [[26, 40], [56, 61]], views: { zones: 'hidden', route: 'hidden', rooms: 'inset' } })];
+      return [new Live(el.querySelector('.w'), { file: 'rooms.lvs', entry: 'main', seed: 3, skip: 7, graph: 'rooms', graphColor: 'roles',
+        code: el.querySelector('pre'), codeRange: [[26, 40], [56, 61]], views: { zones: 'hidden', route: 'hidden', roles: 'inset' } })];
     },
     ops(el) {
       const ws = [];
@@ -569,8 +569,8 @@
     routing(el) {
       const a = new Live(el.querySelector('.wa'), { file: 'sample:tutorial/(new) paths.lvs', seed: 42, skip: 2,
         views: {} });
-      const b = new Live(el.querySelector('.wb'), { file: 'rooms.lvs', seed: 3, skip: 11, graph: 'map', graphColor: 'rooms',
-        views: { zones: 'hidden', rooms: 'inset', route: 'shape' } });
+      const b = new Live(el.querySelector('.wb'), { file: 'rooms.lvs', seed: 3, skip: 11, graph: 'rooms', graphColor: 'roles',
+        views: { zones: 'hidden', roles: 'inset', route: 'shape' } });
       return [a, b];
     },
     // slide 5: the 3D stack (idea3d.js, a module, loaded on first show)
@@ -605,7 +605,7 @@
     full(el) {
       // with its room graph on top, nodes coloured by the role the graph rules give them ('g' toggles)
       return [new Live(el.querySelector('.w'), { file: 'sample:games/roguelike/roguelike.lvs', seed: 42, skip: 2, code: el.querySelector('pre'), codeRange: seqRange('main'),
-        graph: 'map', graphColor: 'rooms' })];
+        graph: 'rooms', graphColor: 'roles' })];
     }
   };
 

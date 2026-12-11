@@ -15,10 +15,16 @@ Pseudonyms: usernames, gist ids and revision ids are replaced by keyed hashes (H
 LVS_PSEUDONYM_KEY), stable across runs, so the dataset can be analysed without who wrote what.
 Keep the key apart from the data. --real-names keeps the GitHub names and ids instead.
 
-    export LVS_EXPORT_KEY=...        # the Worker's EXPORT_KEY
-    export GITHUB_TOKEN=...          # any GitHub token (no scopes needed): 5000 requests/hour
-    export LVS_PSEUDONYM_KEY=...     # e.g. from: openssl rand -hex 32
-    python3 tools/collect_gists.py --out ~/levelscript-data/gists
+    python3 tools/collect_gists.py                 # -> ~/levelscript-data/gists
+    python3 tools/collect_gists.py --real-names    # -> ~/levelscript-data/gists-real
+
+Keys: each is taken from its environment variable, else from the macOS Keychain (service
+"levelscript"), else asked for once and saved in the Keychain, so later runs ask nothing:
+    LVS_EXPORT_KEY       the Worker's EXPORT_KEY
+    GITHUB_TOKEN         any GitHub token, no scopes needed (5000 requests/hour); also taken from
+                         `gh auth token` when the GitHub CLI is signed in
+    LVS_PSEUDONYM_KEY    made for you on the first pseudonymised run (back it up: a different key
+                         gives different pseudonyms)
 
 Only the standard library.
 """
@@ -29,7 +35,11 @@ import hmac
 import json
 import os
 import re
+import getpass
+import secrets
 import shutil
+import ssl
+import subprocess
 import sys
 import time
 import urllib.error
@@ -40,7 +50,44 @@ WORKER = 'https://levelscript-auth.enci-err.workers.dev'
 API = 'https://api.github.com'
 REPO = Path(__file__).resolve().parent.parent
 GIST_DIR = re.compile(r'^[0-9a-f]{12,40}$')   # the folders this script makes (pseudonyms or gist ids)
+# python.org's macOS Python has no root certificates until "Install Certificates.command" is run:
+# use certifi's when it is there
+try:
+    import certifi
+    TLS = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    TLS = ssl.create_default_context()
 MARKER = '.levelscript-gists'   # in a dataset folder: this script may delete withdrawn gists in it
+KEYCHAIN = 'levelscript'        # the macOS Keychain service the keys are kept under
+DATA = Path('~/levelscript-data').expanduser()
+
+
+def run(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def keychain_get(name):
+    return run(['security', 'find-generic-password', '-s', KEYCHAIN, '-a', name, '-w']) if sys.platform == 'darwin' else None
+
+
+def keychain_put(name, value):
+    if sys.platform == 'darwin' and run(['security', 'add-generic-password', '-U', '-s', KEYCHAIN, '-a', name, '-w', value]) is not None:
+        print(f'  saved {name} in the Keychain ({KEYCHAIN})', file=sys.stderr)
+
+
+def key(name, prompt=None, optional=False):
+    """A key from the environment, else the Keychain, else asked for (and then kept in the Keychain)."""
+    value = os.environ.get(name) or keychain_get(name)
+    if value or not prompt:
+        return value
+    value = getpass.getpass(prompt + (' (Enter to skip): ' if optional else ': ')).strip()
+    if value:
+        keychain_put(name, value)
+    return value or None
 
 
 class Fetcher:
@@ -59,7 +106,7 @@ class Fetcher:
         for attempt in range(5):
             self.calls += 1
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60, context=TLS) as r:
                     body = r.read().decode('utf-8')
                     return (body if raw else json.loads(body)), r.headers
             except urllib.error.HTTPError as e:
@@ -100,24 +147,33 @@ def lvs_file(files):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('--out', required=True, type=Path, help='dataset folder (keep it outside the repo)')
+    ap.add_argument('--out', type=Path, help='dataset folder, outside the repo (default: ~/levelscript-data/gists, '
+                    'or gists-real with --real-names)')
     ap.add_argument('--worker', default=WORKER, help='the gallery Worker (default: %(default)s)')
     ap.add_argument('--real-names', action='store_true', help='keep GitHub usernames and ids (no pseudonyms)')
     ap.add_argument('--api', default=API, help=argparse.SUPPRESS)   # for testing against a stub
     args = ap.parse_args()
     api = args.api.rstrip('/')
 
-    export_key = os.environ.get('LVS_EXPORT_KEY')
+    export_key = key('LVS_EXPORT_KEY', 'The Worker\'s EXPORT_KEY')
     if not export_key:
-        sys.exit('Set LVS_EXPORT_KEY to the Worker\'s EXPORT_KEY.')
-    token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN')
+        sys.exit('No export key.')
+    token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or run(['gh', 'auth', 'token']) \
+        or key('GITHUB_TOKEN', 'A GitHub token (any, no scopes needed)', optional=True)
     if not token:
-        print('No GITHUB_TOKEN: GitHub allows 60 requests an hour without one.', file=sys.stderr)
-    pkey = os.environ.get('LVS_PSEUDONYM_KEY')
-    if not args.real_names and not pkey:
-        sys.exit('Set LVS_PSEUDONYM_KEY (e.g. openssl rand -hex 32), or pass --real-names.')
+        print('No GitHub token: GitHub allows 60 requests an hour without one.', file=sys.stderr)
+    pkey = None
+    if not args.real_names:
+        pkey = key('LVS_PSEUDONYM_KEY')
+        if not pkey and sys.platform != 'darwin':
+            sys.exit('Set LVS_PSEUDONYM_KEY (e.g. openssl rand -hex 32) and keep it, or pass --real-names.')
+        if not pkey:
+            pkey = secrets.token_hex(32)
+            keychain_put('LVS_PSEUDONYM_KEY', pkey)
+            print('  made a new pseudonym key. Back it up (Keychain Access: "levelscript", LVS_PSEUDONYM_KEY): '
+                  'another key gives other pseudonyms.', file=sys.stderr)
 
-    out = args.out.expanduser().resolve()
+    out = (args.out or DATA / ('gists-real' if args.real_names else 'gists')).expanduser().resolve()
     if out == REPO or REPO in out.parents:
         sys.exit(f'{out} is inside the repository: pick a folder outside it, so the data is never committed.')
     # it deletes withdrawn gists' folders, so only in a folder it made: new, empty, or marked

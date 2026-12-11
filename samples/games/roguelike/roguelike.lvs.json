@@ -1,7 +1,7 @@
 {
   "graphs": [
     "connect",
-    "map"
+    "rooms"
   ],
   "layers": {
     "zones": {
@@ -17,7 +17,7 @@
       "P": "00ff2d",
       "S": "00ff2d"
     },
-    "room": {
+    "role": {
       "exit": "ff00e6",
       "start": "00ff2d"
     }
@@ -29,7 +29,7 @@
       "2": "diamond",
       "3": "cross"
     },
-    "room": {
+    "role": {
       "0": "ring",
       "1": "triangle"
     }

@@ -45,7 +45,7 @@
 
   <!-- 3 -->
   <section class="slide" data-setup="motivation">
-    <div class="titlebar"><h2>Iconic generators <span class="k">· often simple algorithms, combined with design intuition</span></h2>
+    <div class="titlebar"><h2>Iconic generators <span class="k">· often simple algorithms, combined with designer intuition</span></h2>
       <button class="reseedall" title="A new seed for all three (r)"><i class="ph ph-dice-five"></i> regenerate</button></div>
     <div class="row" style="gap:40px">
       <div class="col grow"><div class="wa grow"></div>
@@ -85,7 +85,7 @@
 
   <!-- 5 -->
   <section class="slide" data-setup="idea">
-    <h2>The idea <span class="eq" aria-label="grids plus graphs equals love"><i class="ph ph-grid-nine"></i>+<i class="ph ph-graph"></i>=<svg viewBox="0 0 24 24" width="34" height="34" style="flex:none" aria-hidden="true"><path d="M12 21s-7.4-4.5-9.6-9.1C.9 8.6 3 4.5 6.8 4.5c2.1 0 3.7 1.1 5.2 3 1.5-1.9 3.1-3 5.2-3 3.8 0 5.9 4.1 4.4 7.4C19.4 16.5 12 21 12 21z" fill="#3fc46e"/></svg></span> <span class="k">· grids and graphs under one roof</span></h2>
+    <h2>The idea <span class="eq" aria-label="grids plus graphs equals love">·<i class="ph ph-grid-nine"></i>+<i class="ph ph-graph"></i>=<svg viewBox="0 0 24 24" width="34" height="34" style="flex:none" aria-hidden="true"><path d="M12 21s-7.4-4.5-9.6-9.1C.9 8.6 3 4.5 6.8 4.5c2.1 0 3.7 1.1 5.2 3 1.5-1.9 3.1-3 5.2-3 3.8 0 5.9 4.1 4.4 7.4C19.4 16.5 12 21 12 21z" fill="#3fc46e"/></svg></span> <span class="k">· grids and graphs under one roof</span></h2>
     <div class="row" style="gap:30px">
       <div class="col" style="width:700px; gap:24px">
         <p class="lead">LevelScript is a language for level generation, embedded in your game.</p>
@@ -98,7 +98,7 @@
       </div>
       <div class="col grow"><div class="i3host grow"></div></div>
     </div>
-    <aside class="notes">The answer to the previous slide: nobody keeps the two in sync, because the graph is never stored. One picture. Bottom: zones, a number grid written by bsp. Middle: level. Top: map, the graph read out of level: F regions are nodes, D cells are edges. wall_between reads zones and writes level (beams up the stack). connect reads level and the graph: the white beams go up to the two nodes it bound, ?a and ?b; it only fires when they are not yet reachable. Once it writes the door, the graph is re-extracted and the new edge appears. Drag to orbit, 'v' resets the view, space pauses, '.' steps, 'r' reseeds.</aside>
+    <aside class="notes">The answer to the previous slide: nobody keeps the two in sync, because the graph is never stored. One picture. Bottom: zones, a number grid written by bsp. Middle: level. Top: rooms, the graph read out of level: F regions are nodes, D cells are edges. wall_between reads zones and writes level (beams up the stack). connect reads level and the graph: the white beams go up to the two nodes it bound, ?a and ?b; it only fires when they are not yet reachable. Once it writes the door, the graph is re-extracted and the new edge appears. Drag to orbit, 'v' resets the view, space pauses, '.' steps, 'r' reseeds.</aside>
   </section>
 
   <!-- 6 -->
@@ -277,9 +277,9 @@
     <h2>A graph is a view <span class="k">· derived from a grid</span></h2>
     <div class="row">
       <div class="col" style="width:780px; gap:30px"><pre class="code sm"></pre>
-        <pre class="code" style="align-self:flex-start; font-size:26px; padding:16px 26px">map: <span class="tk-kw">graph</span> <span class="tk-kw">of</span> level(nodes=F, edges=D)</pre>
+        <pre class="code" style="align-self:flex-start; font-size:26px; padding:16px 26px">rooms: <span class="tk-kw">graph</span> <span class="tk-kw">of</span> level(nodes=F, edges=D)</pre>
         <div class="tokens">
-          <div><code>map:</code><span>the layer's name, as for a grid</span></div>
+          <div><code>rooms:</code><span>the layer's name, as for a grid</span></div>
           <div><code>graph of level</code><span>a read-only view of the grid <code>level</code></span></div>
           <div><code>nodes=F</code><span>each connected region of floor is a node</span></div>
           <div><code>edges=D</code><span>each region of door touching two nodes joins them</span></div>
@@ -296,7 +296,7 @@
     <h2>Grid rules ask graph questions</h2>
     <div class="row">
       <div class="col" style="width:820px; gap:30px"><pre class="code sm"></pre>
-        <p class="small muted"><code>map[?a * ?b]</code> binds the node under a cell. <code>grow</code> re-extracts after every door, so <code>!reachable(a, b)</code> opens doors only between rooms not yet connected: a spanning tree.</p>
+        <p class="small muted"><code>rooms[?a * ?b]</code> binds the node under a cell. <code>grow</code> re-extracts after every door, so <code>!reachable(a, b)</code> opens doors only between rooms not yet connected: a spanning tree.</p>
       </div>
       <div class="col grow"><div class="w grow"></div></div>
     </div>
@@ -309,14 +309,14 @@
     <div class="row">
       <div class="col" style="width:940px"><pre class="code xs"></pre>
         <div class="tokens" style="margin-top:22px; font-size:21px">
-          <div><code>map { ?n }</code><span>a graph block: one node of <code>map</code>; <code>?e -- ?b</code> two nodes with an edge between them</span></div>
-          <div><code>when (…)</code><span>node attributes (<code>n.degree</code>, <code>n.size</code>), what a node holds (<code>e.rooms is exit</code>), graph functions (<code>farthest</code>, <code>reachable</code>)</span></div>
-          <div><code>n.rooms = exit</code><span>writes <code>exit</code> into every cell of the node's region, in the grid <code>rooms</code></span></div>
+          <div><code>rooms { ?n }</code><span>a graph block: one node of <code>rooms</code>; <code>?e -- ?b</code> two nodes with an edge between them</span></div>
+          <div><code>when (…)</code><span>node attributes (<code>n.degree</code>, <code>n.size</code>), what a node holds (<code>e.roles is exit</code>), graph functions (<code>farthest</code>, <code>reachable</code>)</span></div>
+          <div><code>n.roles = exit</code><span>writes <code>exit</code> into every cell of the node's region, in the grid <code>roles</code></span></div>
         </div>
       </div>
       <div class="col grow"><div class="w grow"></div></div>
     </div>
-    <aside class="notes">Start at a dead end; exit at the dead end farthest from it; boss next to the exit; every other dead end a reward. Node attributes (degree, size) and graph functions (farthest, reachable, distance) in the when guard; the write paints the node's region in the rooms grid.</aside>
+    <aside class="notes">Start at a dead end; exit at the dead end farthest from it; boss next to the exit; every other dead end a reward. Node attributes (degree, size) and graph functions (farthest, reachable, distance) in the when guard; the write paints the node's region in the roles grid.</aside>
   </section>
 
   <!-- 19 -->
@@ -361,11 +361,11 @@ everywhere { sdf[.] =&gt; sdf[(outside - inside)] }</pre>
      passable=(!(land is water)), cost=(1 + elevation))</pre>
       </div>
       <div class="col grow"><div class="wb grow"></div>
-        <pre class="code xs" style="margin-top:16px">path(from=(rooms is start), to=(rooms is exit),
-     over=map, into=route, write=crit)</pre>
+        <pre class="code xs" style="margin-top:16px">path(from=(roles is start), to=(roles is exit),
+     over=rooms, into=route, write=crit)</pre>
       </div>
     </div>
-    <aside class="notes">Left: cell-to-cell, weighted by elevation, around water (a tutorial sample). Right: the same operation with over=map routes node to node and stamps whole rooms: the critical path. The route is a pure function of the distance field and one tie-break draw, so the search algorithm is unobservable.</aside>
+    <aside class="notes">Left: cell-to-cell, weighted by elevation, around water (a tutorial sample). Right: the same operation with over=rooms routes node to node and stamps whole rooms: the critical path. The route is a pure function of the distance field and one tie-break draw, so the search algorithm is unobservable.</aside>
   </section>
 
   <!-- 22 -->

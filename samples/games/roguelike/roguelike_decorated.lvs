@@ -90,7 +90,7 @@ rule paint_doors { ordered
         *    *    * 
         S    D    S 
         *    *    *    ]
-    rooms[
+    roles[
         *    boss * 
         *    *    * 
         *    *    *    ] => tiles[* * *, * 36 *, * * *]
@@ -98,7 +98,7 @@ rule paint_doors { ordered
         *    *    * 
         S    D    S 
         *    *    *    ]
-    rooms[
+    roles[
         *    *    * 
         *    *    * 
         *    boss *    ] => tiles[* * *, * 36 *, * * *]
@@ -132,7 +132,7 @@ rule paint_entities { ordered
         (weight=1) tiles[20]    // snake
         (weight=1) tiles[12]    // beholder
     }    
-    rooms[reward|challenge] entities[I] => { any
+    roles[reward|challenge] entities[I] => { any
         (weight=3) tiles[122]   // chest
         (weight=2) tiles[88]    // coin
         (weight=2) tiles[135]   // potion
@@ -154,7 +154,7 @@ rule paint_entities { ordered
 
 rule paint_boss_room {
     entities[N]
-    rooms[boss] => { any
+    roles[boss] => { any
         (weight=1) tiles[13]    // beholder
         (weight=1) tiles[11]    // horned brute
         (weight=1) tiles[27]    // demon

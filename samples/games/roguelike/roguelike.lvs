@@ -20,7 +20,7 @@ tag entities {
     G // @name=grave
 }
 
-tag room { start, exit, boss, reward, hub, challenge }
+tag role { start, exit, boss, reward, hub, challenge }
 
 params {
     min_room_size : number = 5
@@ -30,8 +30,8 @@ params {
 layers {
     level: grid of level        // @view=fill
     zones: grid of number       // @view=border
-    map : graph of level(nodes=F, edges=D)
-    rooms: grid of room         // @view=corner
+    rooms : graph of level(nodes=F, edges=D)
+    roles: grid of role         // @view=corner
     entities: grid of entities  // @view=shape
 }
 
@@ -68,7 +68,7 @@ sequence connect_rooms {
 rule clear_walls <rotation=all> { level[. W|D . ] => level[. . . ] }
 
 sequence remove_edge_room {
-    once <rotation=all> { map[* ?n] level[. F ] when (n.degree == 1) => level[. O] }
+    once <rotation=all> { rooms[* ?n] level[. F ] when (n.degree == 1) => level[. O] }
     settle <rotation=all> { level[O F ] => level[O O] }     // @speed=3
     settle <rotation=all> { level[O ] => level[.] }         // @speed=3
     settle clear_walls
@@ -77,7 +77,7 @@ sequence remove_edge_room {
 sequence merge_rooms {
     once <rotation=all> {
         level[F D F ]                           // Find a door between rooms
-        map[?a * ?b]                            // map the tiles of the target rooms to variables ?a and ?b
+        rooms[?a * ?b]                          // map the tiles of the target rooms to variables ?a and ?b
         when(a.size <= 36 && b.size <= 50)  // make sure both rooms are small enough to merge
         =>
         level[* O *]                            // O will create and "opening" in the next step
@@ -104,42 +104,42 @@ rule add_walls<rotation=all> { ordered
 }
 
 rule add_start {
-    map {?n} when (n.degree == 1) => n.rooms = start
+    rooms {?n} when (n.degree == 1) => n.roles = start
 }
 
 rule add_end {
-    map {?s ?e}
-    when (e.degree == 1 && e.rooms is . && farthest(s, e))
+    rooms {?s ?e}
+    when (e.degree == 1 && e.roles is . && farthest(s, e))
     =>
-    e.rooms = exit
+    e.roles = exit
 }
 
 rule add_boss {
-    map {?e -- ?b}
-    when (e.rooms is exit)
-    => b.rooms = boss
+    rooms {?e -- ?b}
+    when (e.roles is exit)
+    => b.roles = boss
 }
 
 rule add_reward {
-    map {?n}
-    when (n.degree == 1 && n.rooms is .)
-    => n.rooms = reward
+    rooms {?n}
+    when (n.degree == 1 && n.roles is .)
+    => n.roles = reward
 }
 
 rule add_hub {
-    map {?n}
-    when (n.degree >= 3 && n.rooms is .)
-    => n.rooms = hub
+    rooms {?n}
+    when (n.degree >= 3 && n.roles is .)
+    => n.roles = hub
 }
 
 rule add_challenge {
-    map {?n}
-    when (n.rooms is .)
-    => n.rooms = challenge
+    rooms {?n}
+    when (n.roles is .)
+    => n.roles = challenge
 }
 
 rule place_player_and_entrance<rotation=all> {
-    rooms[start]
+    roles[start]
     entities[.]
     level[
         F F F 
@@ -152,7 +152,7 @@ rule place_player_and_entrance<rotation=all> {
 }
 
 rule place_exit<rotation=all> {
-    rooms[exit]
+    roles[exit]
     entities[.]
     level[
         F F F 
@@ -165,7 +165,7 @@ rule place_exit<rotation=all> {
 }
 
 rule place_pillars<rotation=all> { ordered
-    rooms[hub|challenge]
+    roles[hub|challenge]
     level[F]
     => level[
         * * * * * * * 
@@ -174,7 +174,7 @@ rule place_pillars<rotation=all> { ordered
         * W * W * W * 
         * * * * * * * ]
 
-    rooms[hub|challenge]
+    roles[hub|challenge]
     level[F]
     => level[
         * * * * *  
@@ -184,7 +184,7 @@ rule place_pillars<rotation=all> { ordered
         * * * * * ]
 
 
-    rooms[hub|challenge]
+    roles[hub|challenge]
     level[F]
     => level[
         * * * * * * * 

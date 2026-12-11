@@ -1,7 +1,7 @@
 {
   "cell_zoom": 2.299999952316284,
   "graphs": [
-    "map"
+    "rooms"
   ],
   "layers": {
     "entities": {
@@ -14,7 +14,7 @@
       "view": "fill",
       "visible": false
     },
-    "rooms": {
+    "roles": {
       "mode": "corner",
       "view": "corner",
       "visible": false
@@ -37,7 +37,7 @@
       "S": "ff4d4d",
       "V": "adffc4"
     },
-    "room": {
+    "role": {
       "start": "ffadad"
     }
   },
