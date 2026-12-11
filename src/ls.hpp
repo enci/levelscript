@@ -134,6 +134,11 @@ public:
     /// if no graph layer has that name. Named `class graph` in the return
     /// position for the reason given at generator::run.
     class graph graph(const std::string& name) const;
+    /// Graph layers, in declaration order: their names and the grid layer
+    /// each is read from ("" if out of range).
+    int  graph_count() const;
+    std::string graph_name(int index) const;
+    std::string graph_source(int index) const;
 
 private:
     friend class generator;

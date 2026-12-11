@@ -144,6 +144,22 @@ class graph level::graph(const std::string& name) const {
         internal::extract_graph(g, src.tag_id < 0, src.cells, data_->width, data_->height))};
 }
 
+int level::graph_count() const {
+    return data_ ? (int)data_->info->graphs.size() : 0;
+}
+
+std::string level::graph_name(int index) const {
+    if (data_ && index >= 0 && index < graph_count())
+        return data_->info->graphs[(size_t)index].name;
+    return "";
+}
+
+std::string level::graph_source(int index) const {
+    if (data_ && index >= 0 && index < graph_count())
+        return layer_name(data_->info->graphs[(size_t)index].source);
+    return "";
+}
+
 // ── run ──────────────────────────────────────────────────────────────────────
 
 namespace internal {
