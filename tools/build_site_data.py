@@ -38,6 +38,7 @@ GROUPS = ["tutorial", "techniques", "games"]
 # The tilesets the site offers for a `tiles` view (spec B.8), from the catalog
 # samples/tiles/tilesets.json: name, image in samples/tiles/, tile size, and for
 # a sheet of sprites larger than a cell, `cell`, the cell's size in sheet pixels.
+# For a region of a larger image, `x` and `y`, where its tile 0 starts.
 # Kenney's CC0 sheets for now. The debugger ships the same catalog as its built-in
 # tilesets. The site keeps no sidecar: a program's `@tileset=X` starts on the entry
 # named X (any case), and the user may pick another per name. The names match the

@@ -1738,12 +1738,15 @@ void draw_grid_composite(script const& sc, debug_run const& run,
         tile_texture const*   tex = (it != tile_textures.end()) ? &it->second : nullptr;
         ImTextureID tile_id = (tex && tex->sdl_tex)
                               ? (ImTextureID)(intptr_t)tex->sdl_tex : (ImTextureID)0;
+        // tiles are indexed row by row from the sheet's origin (ts->x, ts->y)
         int   tiles_per_row = (tile_id && ts)
-                              ? std::max(1, tex->width / ts->tile_w) : 1;
+                              ? std::max(1, (tex->width - ts->x) / ts->tile_w) : 1;
         float tile_uv_w     = (tile_id && ts)
                               ? (float)ts->tile_w / tex->width  : 0.f;
         float tile_uv_h     = (tile_id && ts)
                               ? (float)ts->tile_h / tex->height : 0.f;
+        float tile_uv_x     = (tile_id && ts) ? (float)ts->x / tex->width  : 0.f;
+        float tile_uv_y     = (tile_id && ts) ? (float)ts->y / tex->height : 0.f;
 
         // Shape mode: this tag's per-value shapes (sparse; unset -> default_shape).
         std::unordered_map<int, tag_shape> const* shapes = nullptr;
@@ -1799,9 +1802,9 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                         if (v < 0) break;   // a negative value draws nothing
                         int tx = v % tiles_per_row;
                         int ty = v / tiles_per_row;
-                        if ((ty + 1) * ts->tile_h > tex->height) break;   // past the sheet
-                        ImVec2 uv0 = { tx * tile_uv_w,       ty * tile_uv_h       };
-                        ImVec2 uv1 = { (tx + 1) * tile_uv_w, (ty + 1) * tile_uv_h };
+                        if (ts->y + (ty + 1) * ts->tile_h > tex->height) break;   // past the sheet
+                        ImVec2 uv0 = { tile_uv_x + tx * tile_uv_w,       tile_uv_y + ty * tile_uv_h       };
+                        ImVec2 uv1 = { tile_uv_x + (tx + 1) * tile_uv_w, tile_uv_y + (ty + 1) * tile_uv_h };
                         ImVec2 d0  = { p0.x + (cell_px - tile_dw) * 0.5f, p1.y - tile_dh };
                         ImVec2 d1  = { d0.x + tile_dw, p1.y };
                         dl->AddImage(tile_id, d0, d1, uv0, uv1,
@@ -2125,6 +2128,19 @@ void draw_settings_window(project_config& cfg,
         ImGui::SameLine();
         ImGui::SetNextItemWidth(std::max(half, dp(30.f)));
         ImGui::InputInt("H##th", &ts.tile_h, 0, 0);
+        // where tile 0 starts in the image (a region of a mixed atlas)
+        ImGui::SetNextItemWidth(std::max(half, dp(30.f)));
+        if (ImGui::InputInt("X##tx", &ts.x, 0, 0)) ts.x = std::max(0, ts.x);
+        ImGui::SetItemTooltip("Left edge of tile 0 in the image, in pixels");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(std::max(half, dp(30.f)));
+        if (ImGui::InputInt("Y##ty", &ts.y, 0, 0)) ts.y = std::max(0, ts.y);
+        ImGui::SetItemTooltip("Top edge of tile 0 in the image, in pixels");
+        // one grid cell in sheet pixels; larger tiles then draw at real size
+        ImGui::SetNextItemWidth(std::max(half, dp(30.f)));
+        if (ImGui::InputInt("Cell##tc", &ts.cell, 0, 0)) ts.cell = std::max(0, ts.cell);
+        ImGui::SetItemTooltip("One grid cell in the image's pixels; 0: each tile fills its cell.\n"
+                              "Tiles larger than this are drawn at that scale, bottom-centred.");
 
         std::string abs = resolve_path(ls_path, ts.path);
         tile_texture& tex = tile_textures[ts.name];

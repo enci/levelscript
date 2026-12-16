@@ -65,6 +65,11 @@ struct tileset_config {
     // larger than that (a sheet of characters for a sheet of terrain) is drawn
     // at the same scale, bottom-centred on its cell, over its neighbours.
     int         cell{0};
+    // Where the tile grid starts in the image, in its pixels: tile 0's top-left
+    // corner. A region partway down a mixed atlas (8x16 trees under 8x8 props)
+    // is then a tileset of its own; tiles left or above it are not indexed.
+    int         x{0};
+    int         y{0};
     bool        builtin{false};   // from the tool's catalog, not the sidecar; never saved
 };
 

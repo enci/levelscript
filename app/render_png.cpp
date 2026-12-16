@@ -131,7 +131,7 @@ std::string render_png(level const& lv, std::string const& ls_path,
         grid g = lv[lc.name];
         tileset_config const* ts = lc.mode == layer_mode::tile ? cfg.find_tileset(lc.tileset_name()) : nullptr;
         sheet const* sh = ts ? &sheets.at(ts->name) : nullptr;
-        int per_row = sh ? std::max(1, sh->w / ts->tile_w) : 1;
+        int per_row = sh ? std::max(1, (sh->w - ts->x) / ts->tile_w) : 1;   // from the origin
         // A tile larger than the cell (ts->cell set) keeps the sheet's scale,
         // bottom-centred on its cell, over the neighbours; else it fills the cell.
         int dw = cell, dh = cell;
@@ -144,7 +144,7 @@ std::string render_png(level const& lv, std::string const& ls_path,
                 int x0 = cx * cell, y0 = cy * cell;
                 if (sh) {
                     if (v < 0) continue;
-                    int tx = (v % per_row) * ts->tile_w, ty = (v / per_row) * ts->tile_h;
+                    int tx = ts->x + (v % per_row) * ts->tile_w, ty = ts->y + (v / per_row) * ts->tile_h;
                     if (ty + ts->tile_h > sh->h) continue;   // past the sheet
                     int ox = x0 + (cell - dw) / 2, oy = y0 + cell - dh;
                     for (int y = 0; y < dh; ++y)

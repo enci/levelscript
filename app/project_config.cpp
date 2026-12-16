@@ -260,6 +260,8 @@ project_config project_config::load(std::string const& ls_path,
                         jget(jt, "tile_w", 16),
                         jget(jt, "tile_h", 16),
                         jget(jt, "cell", 0),
+                        jget(jt, "x", 0),
+                        jget(jt, "y", 0),
                     });
                 }
             } else if (j.contains("tileset") && j["tileset"].is_object()) {
@@ -359,6 +361,8 @@ void project_config::save(std::string const& ls_path) const {
             {"tile_h", ts.tile_h},
         });
         if (ts.cell > 0) j["tilesets"].back()["cell"] = ts.cell;
+        if (ts.x != 0)   j["tilesets"].back()["x"]    = ts.x;
+        if (ts.y != 0)   j["tilesets"].back()["y"]    = ts.y;
     }
     for (auto const& lc : layers) {
         json jl;
@@ -428,7 +432,8 @@ void project_config::load_builtin_tilesets(std::string const& dir) {
         std::string name = jget(jt, "name", std::string{});
         if (file.empty() || name.empty()) continue;
         tileset_config ts{ name, (base / file).string(),
-                           jget(jt, "tile_w", 16), jget(jt, "tile_h", 16), jget(jt, "cell", 0) };
+                           jget(jt, "tile_w", 16), jget(jt, "tile_h", 16), jget(jt, "cell", 0),
+                           jget(jt, "x", 0), jget(jt, "y", 0) };
         ts.builtin = true;
         builtins().push_back(std::move(ts));
     }

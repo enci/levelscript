@@ -387,7 +387,7 @@
     }
     tiles(layer) {
       const t = tilesetFor(this.tilesets[layer.name]), img = t && sheetOf(t);
-      return img ? { img, w: t.tile_w, h: t.tile_h, cell: t.cell || 0 } : null;
+      return img ? { img, w: t.tile_w, h: t.tile_h, cell: t.cell || 0, x: t.x || 0, y: t.y || 0 } : null;
     }
     widenRanges(lvl) {
       lvl.layers.forEach(l => {
@@ -496,7 +496,8 @@
         // tiles: the value is the tile's index, row by row from the top left, as in the debugger;
         // a negative value or one past the sheet draws nothing; fill until the image is in
         const ts = view === 'tiles' ? this.tiles(layer) : null;
-        const perRow = ts ? Math.floor(ts.img.naturalWidth / ts.w) : 0, count = ts ? perRow * Math.floor(ts.img.naturalHeight / ts.h) : 0;
+        // counted from the tileset's origin (x, y), the top-left of tile 0 in the image
+        const perRow = ts ? Math.floor((ts.img.naturalWidth - ts.x) / ts.w) : 0, count = ts ? perRow * Math.floor((ts.img.naturalHeight - ts.y) / ts.h) : 0;
         // a tile larger than the cell (the tileset's `cell`, in sheet pixels) keeps the sheet's
         // scale, bottom-centred on its cell, over the cells above and beside it; clipped to the grid
         const dw = ts && ts.cell ? cs * ts.w / ts.cell : cs, dh = ts && ts.cell ? cs * ts.h / ts.cell : cs;
@@ -505,7 +506,7 @@
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const cell = at(x, y); if (isEmpty(layer, cell)) continue;
           const x0 = ox + x * cs, y0 = oy + y * cs;
-          if (ts) { if (cell >= 0 && cell < count) g.drawImage(ts.img, (cell % perRow) * ts.w, Math.floor(cell / perRow) * ts.h, ts.w, ts.h, x0 + (cs - dw) / 2, y0 + cs - dh, dw, dh); continue; }
+          if (ts) { if (cell >= 0 && cell < count) g.drawImage(ts.img, ts.x + (cell % perRow) * ts.w, ts.y + Math.floor(cell / perRow) * ts.h, ts.w, ts.h, x0 + (cs - dw) / 2, y0 + cs - dh, dw, dh); continue; }
           if (view === 'ramp' || view === 'diverge') { g.fillStyle = this.viewColor(layer, view, cell); g.fillRect(x0, y0, cs, cs); continue; }
           g.fillStyle = this.color(layer, cell);
           if (view === 'shape') drawShape(g, this.shape(layer, cell), x0 + cs / 2, y0 + cs / 2, r, k);
