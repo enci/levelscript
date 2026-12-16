@@ -258,7 +258,7 @@ pre.code.typed-err { color: var(--text); border-color: rgba(255, 92, 138, 0.45);
 /* tag words in running text, in the colour the widgets draw that tag (ls-view.js NAMED) */
 .tw { font-weight: 600; }
 .tw.start { color: #3fe0a5; }
-.tw.exit { color: #ff5c8a; }
+.tw.exit { color: #4e9fff; }
 .tw.boss { color: #f25c54; }
 .tw.reward { color: #f5c542; }
 

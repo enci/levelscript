@@ -21,12 +21,13 @@
     water: '#2f7fc2', grass: '#58b368', lava: '#f0622d', open: '#cfdca4',
     player: '#ffffff', chest: '#f5b83d', heart: '#ef476f', potion: '#7b5cff', sword: '#c9d1d6',
     shield: '#4aa3df', skeleton_knife: '#e8e4d0', skeleton_axe: '#d8cfa8', skull: '#e0e0e0',
-    necromancer: '#b44bd1', door: '#c98a3c', exit: '#ff5c8a', road: '#b8a37a', start: '#3fe0a5',
+    necromancer: '#b44bd1', door: '#c98a3c', exit: '#4e9fff', road: '#b8a37a', start: '#3fe0a5',
     dead_end: '#ef476f', guard: '#f5b83d', hub: '#4aa3df', room: '#7fb8a6', hall: '#cfdca4',
     head: '#ffd166', trail: '#3fc46e', gold: '#f5c542', plain: '#9db88c',
     goblin: '#6ab04c', troll: '#8e6e53', dragon: '#e55039',
     // from the talk deck
     forest: '#2f7d47', hill: '#8a7a56', boss: '#f25c54', reward: '#f5c542', challenge: '#c77dff',
+    shop: '#3fd0d0', secret: '#c77dff',
     spawn: '#3fe0a5', enemy: '#f25c54', item: '#f5c542', decoration: '#b5835a', vegetation: '#58b368',
     grave: '#e8e8e8', site: '#ff5c8a', crit: '#7b2cff', W: '#26413a', F: '#cfdca4', D: '#c98a3c'
   };
