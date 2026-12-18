@@ -5,6 +5,7 @@
 #include <iostream>
 #include <optional> 
 #include <string>
+#include "seed_arg.hpp"
 #include "version.hpp"
 
 // levelscript-debugger -- the LevelScript debugger: an interactive ImGui frontend over the
@@ -12,6 +13,8 @@
 
 static void usage(char const* argv0) {
     std::cerr << "Usage: " << argv0 << " [--seed N] [--entry name] [file.lvs]\n"
+              << "  --seed   the seed: decimal, or hex as the seed field shows it (72B709BB,\n"
+              << "           0x00012345)\n"
               << "  --entry  the sequence to run (default: main)\n"
               << "  --screenshot out.png  save the window as a PNG and exit; with\n"
               << "           --theme light|dark|system, --size WxH, --steps N (Step Into\n"
@@ -32,7 +35,12 @@ int main(int argc, char* argv[]) {
             std::cout << "levelscript-debugger " << LS_VERSION_STRING << '\n';
             return 0;
         } else if (arg == "--seed" && i + 1 < argc) {
-            seed = (uint64_t)std::strtoull(argv[++i], nullptr, 10);
+            seed = parse_seed_arg(argv[++i]);
+            if (!seed) {
+                std::cerr << "Error: --seed takes a 64-bit number, decimal or hex, got '"
+                          << argv[i] << "'\n";
+                return 1;
+            }
         } else if (arg == "--entry" && i + 1 < argc) {
             entry = argv[++i];
         } else if (arg == "--screenshot" && i + 1 < argc) {

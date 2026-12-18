@@ -70,14 +70,26 @@ struct sheet {
 
 }  // namespace
 
-std::string render_png(level const& lv, std::string const& ls_path,
-                       std::string const& out_path, int scale,
-                       std::vector<layer_view> const& views) {
+struct painter::impl {
+    project_config             cfg;
+    std::map<std::string, sheet> sheets;
+    int                        cell{8};
+};
+
+painter::painter() = default;
+painter::painter(painter&&) noexcept = default;
+painter& painter::operator=(painter&&) noexcept = default;
+painter::~painter() = default;
+
+std::string painter::setup(level const& lv, std::string const& ls_path, int scale,
+                           std::vector<layer_view> const& views) {
+    auto p = std::make_unique<impl>();
     std::vector<std::string> names;
     for (int i = 0; i < lv.layer_count(); ++i) names.push_back(lv.layer_name(i));
 
     bool has_sidecar = std::filesystem::exists(project_config::json_path(ls_path));
-    project_config cfg = project_config::load(ls_path, names);
+    project_config& cfg = p->cfg;
+    cfg = project_config::load(ls_path, names);
     cfg.apply_views(views);
     if (!has_sidecar)
         for (auto& lc : cfg.layers)
@@ -95,27 +107,35 @@ std::string render_png(level const& lv, std::string const& ls_path,
 
     // Tilesets the visible tile layers use, loaded once, relative to the script
     auto dir = std::filesystem::path(ls_path).parent_path();
-    std::map<std::string, sheet> sheets;
     int tile_px = 0;
     for (auto const& lc : cfg.layers) {
         if (!lc.visible || lc.mode != layer_mode::tile) continue;
         tileset_config const* ts = cfg.find_tileset(lc.tileset_name());
         // a cell is as many pixels as the sheet's cell, or its tile
         tile_px = std::max(tile_px, ts->cell > 0 ? ts->cell : std::max(ts->tile_w, ts->tile_h));
-        if (sheets.count(ts->name)) continue;
-        std::string p = (dir / ts->path).string();
+        if (p->sheets.count(ts->name)) continue;
+        std::string path = (dir / ts->path).string();
         sheet s;
         int n = 0;
-        s.px.reset(stbi_load(p.c_str(), &s.w, &s.h, &n, 4));
-        if (!s.px) return "cannot load tileset '" + p + "': " + stbi_failure_reason();
-        sheets.emplace(ts->name, std::move(s));
+        s.px.reset(stbi_load(path.c_str(), &s.w, &s.h, &n, 4));
+        if (!s.px) return "cannot load tileset '" + path + "': " + stbi_failure_reason();
+        p->sheets.emplace(ts->name, std::move(s));
     }
     if (tile_px == 0) tile_px = 8;
+    p->cell = tile_px * std::max(1, scale);
+    impl_ = std::move(p);
+    return "";
+}
 
-    int cell = tile_px * std::max(1, scale);
-    int W = lv.width() * cell, H = lv.height() * cell;
-    if (W == 0 || H == 0) return "the level is empty";
-    std::vector<rgba> img((size_t)W * H, from_abgr(cfg.grid_bg_color));
+int painter::cell_px() const { return impl_ ? impl_->cell : 0; }
+
+void painter::paint(level const& lv, std::vector<uint8_t>& out, int W, int H,
+                    int ox_px, int oy_px) const {
+    project_config const& cfg = impl_->cfg;
+    int const cell = impl_->cell;
+    out.resize((size_t)W * H * 4);
+    rgba* img = reinterpret_cast<rgba*>(out.data());
+    std::fill(img, img + (size_t)W * H, from_abgr(cfg.grid_bg_color));
 
     auto blend = [&](int x, int y, rgba c, float opacity) {
         rgba& d = img[(size_t)y * W + x];
@@ -130,7 +150,7 @@ std::string render_png(level const& lv, std::string const& ls_path,
         if (lc.mode != layer_mode::tile && lc.mode != layer_mode::color) continue;
         grid g = lv[lc.name];
         tileset_config const* ts = lc.mode == layer_mode::tile ? cfg.find_tileset(lc.tileset_name()) : nullptr;
-        sheet const* sh = ts ? &sheets.at(ts->name) : nullptr;
+        sheet const* sh = ts ? &impl_->sheets.at(ts->name) : nullptr;
         int per_row = sh ? std::max(1, (sh->w - ts->x) / ts->tile_w) : 1;   // from the origin
         // A tile larger than the cell (ts->cell set) keeps the sheet's scale,
         // bottom-centred on its cell, over the neighbours; else it fills the cell.
@@ -141,7 +161,7 @@ std::string render_png(level const& lv, std::string const& ls_path,
             for (int cx = 0; cx < lv.width(); ++cx) {
                 if (g.is_empty(cx, cy)) continue;
                 int v = g.at(cx, cy);
-                int x0 = cx * cell, y0 = cy * cell;
+                int x0 = ox_px + cx * cell, y0 = oy_px + cy * cell;
                 if (sh) {
                     if (v < 0) continue;
                     int tx = ts->x + (v % per_row) * ts->tile_w, ty = ts->y + (v / per_row) * ts->tile_h;
@@ -163,12 +183,23 @@ std::string render_png(level const& lv, std::string const& ls_path,
                         if (vid < 0) continue;
                         c = k_palette[vid % 12];
                     }
-                    for (int y = 0; y < cell; ++y)
-                        for (int x = 0; x < cell; ++x) blend(x0 + x, y0 + y, c, lc.opacity);
+                    for (int y = std::max(0, -y0); y < cell && y0 + y < H; ++y)
+                        for (int x = std::max(0, -x0); x < cell && x0 + x < W; ++x)
+                            blend(x0 + x, y0 + y, c, lc.opacity);
                 }
             }
     }
+}
 
+std::string render_png(level const& lv, std::string const& ls_path,
+                       std::string const& out_path, int scale,
+                       std::vector<layer_view> const& views) {
+    painter pt;
+    if (auto err = pt.setup(lv, ls_path, scale, views); !err.empty()) return err;
+    int W = lv.width() * pt.cell_px(), H = lv.height() * pt.cell_px();
+    if (W == 0 || H == 0) return "the level is empty";
+    std::vector<uint8_t> img;
+    pt.paint(lv, img, W, H);
     if (!stbi_write_png(out_path.c_str(), W, H, 4, img.data(), W * 4))
         return "cannot write '" + out_path + "'";
     return "";

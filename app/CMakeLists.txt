@@ -1,4 +1,4 @@
-add_executable(levelscript main.cpp render_png.cpp project_config.cpp stb_image.cpp)
+add_executable(levelscript main.cpp render_png.cpp render_gif.cpp playback.cpp project_config.cpp stb_image.cpp)
 target_link_libraries(levelscript PRIVATE ls_lib nlohmann_json::nlohmann_json)
 target_include_directories(levelscript SYSTEM PRIVATE ${stb_SOURCE_DIR})
 if(MSVC)
@@ -18,7 +18,7 @@ else()
     set(LS_PLATFORM_SRC platform_titlebar_other.cpp)
 endif()
 
-add_executable(levelscript-debugger debugger_main.cpp debug_ui.cpp debug_ui_views.cpp
+add_executable(levelscript-debugger debugger_main.cpp debug_ui.cpp debug_ui_views.cpp playback.cpp
     project_config.cpp stb_image.cpp stb_image_write.cpp
     ${LS_PLATFORM_SRC}
     ${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp)

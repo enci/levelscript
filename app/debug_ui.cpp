@@ -4,6 +4,7 @@
 #include "modules.hpp"
 #include "phosphor_icons.hpp"
 #include "platform_titlebar.hpp"
+#include "playback.hpp"
 #include "parser.hpp"
 #include "version.hpp"
 #include "diagnostic.hpp"
@@ -337,57 +338,6 @@ static ImVec4 tool_purple(bool dark) {
 static void set_style_metrics();
 static void set_light_theme();
 static void set_dark_theme();
-
-// ── @speed pacing ─────────────────────────────────────────────────────────────
-
-// The @speed pace at the run's position (spec B.5): the innermost statement on
-// the stack with one - a sequence application's covers its body. `depth` is
-// that statement's frame. Empty: none; the fps timer paces. Negative: -N, one
-// visible change every N play ticks.
-static std::optional<int> speed_pace(script const& sc, std::vector<stmt_frame> const& st,
-                                    size_t& depth) {
-    std::string seq = sc.entry_name;   // the sequence frame k is in
-    std::optional<int> pace;
-    for (size_t k = 0; k < st.size(); ++k) {
-        if (auto d = sc.dirs.find("speed", directive_target::statement, seq, "", st[k].index)) {
-            pace  = d->negative ? -(int)d->number : (int)d->number;
-            depth = k;
-        }
-        auto const* sq = lookup(sc.ast.sequences, seq);
-        if (!sq || st[k].index < 0 || st[k].index >= (int)sq->stmts.size()) break;
-        seq = sq->stmts[(size_t)st[k].index].rule_name.text;
-    }
-    return pace;
-}
-
-// Whether two statement stacks agree on their first `n` frames.
-static bool same_frames(std::vector<stmt_frame> const& a, std::vector<stmt_frame> const& b,
-                        size_t n) {
-    if (a.size() < n || b.size() < n) return false;
-    for (size_t k = 0; k < n; ++k)
-        if (a[k].index != b[k].index || a[k].iteration != b[k].iteration ||
-            a[k].attempt != b[k].attempt)
-            return false;
-    return true;
-}
-
-// The @hold at a statement's begin (spec B.6): the largest of the statements
-// that finished since the last begin - those of `left` that `entered` is not
-// in. 0: none.
-static int play_hold(script const& sc, std::vector<stmt_frame> const& left,
-                     std::vector<stmt_frame> const& entered) {
-    std::string seq = sc.entry_name;   // the sequence frame k is in
-    uint64_t hold = 0;
-    for (size_t k = 0; k < left.size(); ++k) {
-        if (!same_frames(left, entered, k + 1))
-            if (auto d = sc.dirs.find("hold", directive_target::statement, seq, "", left[k].index))
-                hold = std::max(hold, d->number);
-        auto const* sq = lookup(sc.ast.sequences, seq);
-        if (!sq || left[k].index < 0 || left[k].index >= (int)sq->stmts.size()) break;
-        seq = sq->stmts[(size_t)left[k].index].rule_name.text;
-    }
-    return (int)std::min<uint64_t>(hold, INT_MAX);
-}
 
 // Each grid's starting view (spec B.8), from the script's @view directives.
 static std::vector<layer_view> layer_views(script const& sc) {
@@ -896,7 +846,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         // After an advance: at a begin, the hold of the statements it ended.
         auto held = [&] {
             if (run.gen.at_statement_begin())
-                hold_ticks = play_hold(sc, run.left, run.entered);
+                hold_ticks = play_hold(sc.dirs, sc.ast, sc.entry_name, run.left, run.entered);
             return hold_ticks > 0;
         };
         // Whether a play_fps tick is due. Ticks keep to their own grid rather
@@ -914,7 +864,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         };
         size_t pace_depth = 0;
         auto   pace_stack = run.gen.stmt_stack();
-        auto   pace = playing ? speed_pace(sc, pace_stack, pace_depth) : std::nullopt;
+        auto   pace = playing ? speed_pace(sc.dirs, sc.ast, sc.entry_name, pace_stack, pace_depth) : std::nullopt;
         if (playing && !run.busy() && hold_ticks > 0) {
             if (tick_due()) hold_ticks--;
         } else if (playing && !run.busy() && pace && *pace >= 0) {

@@ -4,8 +4,11 @@
 #include "inspect.hpp"
 #include "ls.hpp"
 #include "modules.hpp"
+#include "render_gif.hpp"
 #include "render_png.hpp"
+#include "seed_arg.hpp"
 #include "version.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -29,11 +32,13 @@
 static void usage(char const* argv0) {
     std::cerr << "Usage: " << argv0
               << " [--seed N] [--entry name] [--param name=value ...] [--inspect | --profile]\n"
-              << "       [--png out.png [--scale N] | --json] <file.lvs>\n"
+              << "       [--png out.png [--scale N] | --gif out.gif [--scale N] [--fps N] [--end-hold N] [--steady]\n"
+              << "        | --json] <file.lvs>\n"
               << "       " << argv0 << " --check [--seed N] [--param name=value ...] <file.lvs>\n"
               << "       " << argv0 << " --ast [--no-spans] <file.lvs>\n"
               << "       " << argv0 << " --version\n"
-              << "  --seed   the seed (default: the file's // @seed=N, else the clock)\n"
+              << "  --seed   the seed (default: the file's // @seed=N, else the clock); decimal,\n"
+              << "           or hex as the debugger shows it (72B709BB, 0x00012345)\n"
               << "  --entry  the sequence to run (default: main)\n"
               << "  --check  verify the file's // @expect directives, run with its @seed (else 42)\n"
               << "           and @param values; prints each failure, exit 1 if any\n"
@@ -43,6 +48,12 @@ static void usage(char const* argv0) {
               << "  --png    write the level as an image instead of printing it, drawn from\n"
               << "           the debugger's <file.lvs>.json (Tile and Color layers); --scale\n"
               << "           sizes each tile pixel (default 1)\n"
+              << "  --gif    write the generation as it plays, drawn like --png and paced like\n"
+              << "           the lab's Play: statements with no @speed speed up as they play\n"
+              << "           (--steady: one change per tick, as the debugger plays), the others\n"
+              << "           as their @speed says, each result held for its @hold ticks; --fps\n"
+              << "           sets the ticks per second (default 30, at most 50), --end-hold the\n"
+              << "           ticks the finished level stays before the loop (default 60)\n"
               << "  --json   print the level as JSON instead: every grid layer, cell by cell,\n"
               << "           and every graph layer derived from it (nodes, regions, edges);\n"
               << "           for figures and other tools\n";
@@ -332,8 +343,9 @@ int main(int argc, char* argv[]) {
     std::vector<std::pair<std::string, int>> params;
     bool inspect = false, check = false, profile = false, json = false;
     bool ast = false, spans = true;
-    std::string png_path;
+    std::string png_path, gif_path;
     int png_scale = 1;
+    ls::gif_options gif_opt;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -351,11 +363,28 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--no-spans") {
             spans = false;
         } else if (arg == "--seed" && i + 1 < argc) {
-            seed = (uint64_t)std::stoull(argv[++i]);
+            seed = parse_seed_arg(argv[++i]);
+            if (!seed) {
+                std::cerr << "Error: --seed takes a 64-bit number, decimal or hex, got '"
+                          << argv[i] << "'\n";
+                return 1;
+            }
         } else if (arg == "--json") {
             json = true;
         } else if (arg == "--png" && i + 1 < argc) {
             png_path = argv[++i];
+        } else if (arg == "--gif" && i + 1 < argc) {
+            gif_path = argv[++i];
+        } else if (arg == "--fps" && i + 1 < argc) {
+            gif_opt.fps = std::stoi(argv[++i]);
+            if (gif_opt.fps < 1 || gif_opt.fps > 50) {
+                std::cerr << "Error: --fps takes 1 to 50, got " << gif_opt.fps << '\n';
+                return 1;
+            }
+        } else if (arg == "--steady") {
+            gif_opt.speedup = false;
+        } else if (arg == "--end-hold" && i + 1 < argc) {
+            gif_opt.end_hold = std::max(0, std::stoi(argv[++i]));
         } else if (arg == "--scale" && i + 1 < argc) {
             png_scale = std::stoi(argv[++i]);
         } else if (arg == "--entry" && i + 1 < argc) {
@@ -429,6 +458,22 @@ int main(int argc, char* argv[]) {
     uint64_t s = seed.value_or((uint64_t)
         std::chrono::high_resolution_clock::now().time_since_epoch().count());
     if (profile) return profile_run(source, name, gen, entry, s, params);
+    if (!gif_path.empty()) {
+        load_builtin_tilesets();
+        // the merged closure: the sequences the pacing walks through
+        ls::diagnostics diags;
+        ls::module_closure mods = ls::load_closure(source, name, fs_resolver(), diags);
+        gif_opt.scale = png_scale;
+        ls::gif_stats st;
+        std::string err = ls::render_gif(gen, entry, s, params, name, dirs, mods.merged,
+                                         gif_path, gif_opt, &st);
+        if (!err.empty()) {
+            std::cerr << name << ": error: " << err << '\n';
+            return 1;
+        }
+        std::fprintf(stderr, "%s: %d frames, %.1f s\n", gif_path.c_str(), st.frames, st.seconds);
+        return 0;
+    }
     ls::level lv = gen.generate(entry, s, params);
     if (json) {
         print_json(lv, name, entry_name, s, std::cout);
