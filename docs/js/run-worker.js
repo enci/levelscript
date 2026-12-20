@@ -23,7 +23,7 @@ self.onmessage = async e => {
   const { token, source, name, seed, params, files, graphs } = e.data;
   try {
     const mod = await ready;
-    const id = mod.run_begin(source, name, seed >>> 0, 'main', resolver(files, name), params);
+    const id = mod.run_begin(source, name, seed >>> 0, '', resolver(files, name), params);
     if (id < 0) { self.postMessage({ token, error: mod.run_last_error() }); return; }
     const t0 = performance.now();
     const state = mod.run_finish(id);

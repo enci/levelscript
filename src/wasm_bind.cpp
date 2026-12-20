@@ -1,5 +1,6 @@
 #include <emscripten/bind.h>
 #include "ast_dump.hpp"
+#include "directives.hpp"
 #include "inspect.hpp"
 #include "ls.hpp"
 #include "modules.hpp"
@@ -233,11 +234,13 @@ std::string state_json(session const& s, ls::level const& lvl) {
 }  // namespace
 
 // Compile + start a progressive run of sequence `entry` (application
-// granularity, observe on). Returns a session id, or -1 on a compile error
+// granularity, observe on); "" runs the root file's @entry, else main. Returns a session id, or -1 on a compile error
 // or an unknown entry (see run_last_error()).
 // `params` is a plain JS object of integer overrides ({difficulty: 2}), or undefined.
 int run_begin(std::string const& source, std::string const& name, unsigned int seed,
-              std::string const& entry, val resolve, val params) {
+              std::string const& entry_arg, val resolve, val params) {
+    std::string const entry = !entry_arg.empty() ? entry_arg
+        : ls::read_directives(source, name, js_resolver(resolve)).entry();
     ls::generator gen = ls::generator::compile(source, name, js_resolver(resolve));
     if (!gen) {
         g_last_error = gen.error();

@@ -81,6 +81,9 @@ public:
     /// Name of a single-bit value mask ("" if `mask` isn't exactly one value
     /// bit, or is out of range / a number layer).
     std::string valueName(int mask) const;
+    /// Name of the tagset this layer holds ("" for a number layer or an
+    /// invalid grid): the owner of its values' @color and other directives.
+    std::string tagName() const;
 
 private:
     friend class level;

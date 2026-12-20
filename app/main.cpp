@@ -39,15 +39,16 @@ static void usage(char const* argv0) {
               << "       " << argv0 << " --version\n"
               << "  --seed   the seed (default: the file's // @seed=N, else the clock); decimal,\n"
               << "           or hex as the debugger shows it (72B709BB, 0x00012345)\n"
-              << "  --entry  the sequence to run (default: main)\n"
+              << "  --entry  the sequence to run (default: the file's @entry, else main)\n"
               << "  --check  verify the file's // @expect directives, run with its @seed (else 42)\n"
               << "           and @param values; prints each failure, exit 1 if any\n"
               << "  --ast    print the file's syntax tree; --no-spans leaves out source ranges\n"
               << "  --profile  run once and print time and rule applications per statement\n"
               << "           instead of the level\n"
               << "  --png    write the level as an image instead of printing it, drawn from\n"
-              << "           the debugger's <file.lvs>.json (Tile and Color layers); --scale\n"
-              << "           sizes each tile pixel (default 1)\n"
+              << "           the debugger's <file.lvs>.json (its fill, ramp, tiles, corner and\n"
+              << "           shape views; numbers on their @ramp); --scale sizes each tile\n"
+              << "           pixel (default 1)\n"
               << "  --gif    write the generation as it plays, drawn like --png and paced like\n"
               << "           the lab's Play: statements with no @speed speed up as they play\n"
               << "           (--steady: one change per tick, as the debugger plays), the others\n"
@@ -152,7 +153,8 @@ static void print_json(ls::level const& lv, std::string const& file,
     out << "]}\n";
 }
 
-// --check: the file's test directives (spec Appendix B). Runs `entry` with
+// --check: the file's test directives (spec Appendix B). Runs --entry, else
+// @entry, else main, with
 // --seed, else @seed, else 42, and the @param values (--param overrides
 // them), then verifies every @expect:
 //   error                          the compile fails
@@ -163,9 +165,10 @@ static void print_json(ls::level const& lv, std::string const& file,
 static int check_expectations(std::string const& source, std::string const& name,
                               std::optional<uint64_t> seed,
                               std::vector<std::pair<std::string, int>> const& cli_params,
-                              std::string const& entry_name) {
+                              std::string const& cli_entry) {
     auto dirs = ls::read_directives(source, name, fs_resolver());
     std::cerr << dirs.warnings.format_all();
+    std::string const entry_name = cli_entry.empty() ? dirs.entry() : cli_entry;
 
     bool want_error = false, run_ok = false;
     std::vector<std::string> contains, counts;
@@ -339,7 +342,7 @@ static void load_builtin_tilesets() {
 int main(int argc, char* argv[]) {
     std::optional<uint64_t> seed;
     std::string path;
-    std::string entry_name = "main";   // a tool convention, not the language's
+    std::string entry_name;   // "": the root file's @entry, else main (tool conventions)
     std::vector<std::pair<std::string, int>> params;
     bool inspect = false, check = false, profile = false, json = false;
     bool ast = false, spans = true;
@@ -437,13 +440,18 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // No --entry: the root file's @entry directive, else main; no --seed: its
+    // @seed, else the clock (Appendix B)
+    auto dirs = ls::read_directives(source, name, fs_resolver());
+    std::cerr << dirs.warnings.format_all();
+    if (entry_name.empty()) entry_name = dirs.entry();
     int entry = gen.sequence(entry_name);
     if (entry < 0) {
         std::cerr << name << ": error: no sequence '" << entry_name << "' to run";
         if (gen.sequence_count() == 0) {
             std::cerr << " (the file declares no sequences)\n";
         } else {
-            std::cerr << "; pick one with --entry:";
+            std::cerr << "; pick one with --entry or @entry:";
             for (int i = 0; i < gen.sequence_count(); ++i)
                 std::cerr << (i ? ", " : " ") << gen.sequence_name(i);
             std::cerr << '\n';
@@ -451,9 +459,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // No --seed: the root file's @seed directive, else the clock (Appendix B)
-    auto dirs = ls::read_directives(source, name, fs_resolver());
-    std::cerr << dirs.warnings.format_all();
     if (!seed) seed = dirs.seed();
     uint64_t s = seed.value_or((uint64_t)
         std::chrono::high_resolution_clock::now().time_since_epoch().count());
@@ -485,7 +490,7 @@ int main(int argc, char* argv[]) {
         for (int i = 0; i < lv.layer_count(); ++i)
             grids.emplace_back(lv.layer_name(i), lv.layer(i).is_number());
         std::string err = ls::render_png(lv, name, png_path, png_scale,
-                                         ls::project_config::views_of(dirs, grids));
+                                         ls::project_config::views_of(dirs, grids), dirs);
         if (!err.empty()) {
             std::cerr << name << ": error: " << err << '\n';
             return 1;

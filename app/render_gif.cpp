@@ -318,7 +318,7 @@ std::string render_gif(generator const& gen, int entry, uint64_t seed,
                                 for (int i = 0; i < lv.layer_count(); ++i)
                                     grids.emplace_back(lv.layer_name(i), lv.layer(i).is_number());
                                 return project_config::views_of(dirs, grids);
-                            }());
+                            }(), dirs);
         !err.empty())
         return err;
     // The canvas fits the largest the level gets (resize, pad and trim change

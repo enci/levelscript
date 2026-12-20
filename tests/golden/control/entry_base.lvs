@@ -1,0 +1,8 @@
+// The base level that entry_use.lvs builds on: its own entry is main.
+// @expect grid level count(floor) == 40
+tag geo { floor, wall, door }
+layers { level: grid of geo }
+sequence main {
+    resize(8, 5)
+    everywhere { level[.] => level[floor] }
+}

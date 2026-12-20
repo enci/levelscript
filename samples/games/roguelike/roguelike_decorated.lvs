@@ -1,3 +1,4 @@
+// @entry=main_decorated
 use "roguelike.lvs"
 
 layers {

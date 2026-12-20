@@ -58,7 +58,6 @@ ImU32 tag_color(int tag_id, int value_id,
                 std::unordered_map<int, uint32_t> const* colors = nullptr,
                 std::unordered_map<int, uint32_t> const* defaults = nullptr);
 ImU32 with_alpha(ImU32 col, float opacity);
-ImU32 heatmap_color(float t, float opacity);
 
 // The one ImU32 <-> float[3] conversion (color editors + config round trips).
 void     col3_from_u32(uint32_t c, float out[3]);
@@ -92,7 +91,10 @@ struct script {
     compiled    meta;   // display metadata only
     // The entry sequence a run applies. The name survives reloads; the
     // id is re-resolved on each, falling back to the first sequence.
+    // entry_auto: no --entry and no pick from the Entry box, so each load
+    // takes the root file's @entry, else main (Appendix B).
     std::string entry_name{"main"};
+    bool        entry_auto{true};
     int         entry{-1};
     // Breakpoints, by dotted statement path within the entry ("2.0.1"). They
     // survive Reset and reloads; a path that no longer exists never hits.
@@ -181,15 +183,32 @@ struct debug_run {
         run_ms = 0;
         total_apps = 0;
         costs.clear();
+        ranges.clear();
         refresh();
     }
 
     uint64_t version{0};   // bumps whenever snap/hls change (texture caches key off it)
 
+    // Each grid of number's values so far in this run, by name: the range a
+    // ramp spans, which only widens (spec B.8)
+    std::unordered_map<std::string, value_range> ranges;
+    value_range const* range(std::string const& layer) const {
+        auto it = ranges.find(layer);
+        return it == ranges.end() ? nullptr : &it->second;
+    }
+
     void refresh() {
         snap = gen.snapshot();
         hls  = gen.highlights();
         if (done) hls.clear();   // a finished run shows just the level
+        for (int i = 0; i < snap.layer_count(); ++i) {
+            grid g = snap.layer(i);
+            if (!g.is_number()) continue;
+            value_range& r = ranges[snap.layer_name(i)];
+            for (int y = 0; y < snap.height(); ++y)
+                for (int x = 0; x < snap.width(); ++x)
+                    if (!g.is_empty(x, y)) r.widen(g.at(x, y));
+        }
         ++version;
     }
 

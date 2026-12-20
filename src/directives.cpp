@@ -29,13 +29,15 @@ key_spec const keys[] = {
     {"hold",    directive_target::statement, value_kind::integer, "statement", "statements"},
     {"view",    directive_target::layer,     value_kind::ident,   "grid or graph", "grids or graphs"},
     {"tileset", directive_target::layer,     value_kind::ident,   "grid", "grids"},
+    {"ramp",    directive_target::layer,     value_kind::ident,   "grid", "grids"},
     {"preview", directive_target::file,      value_kind::ident,   "the file", ""},
+    {"entry",   directive_target::file,      value_kind::ident,   "the file", ""},
     {"expect",  directive_target::file,      value_kind::text,    "the file", ""},
     {"param",   directive_target::file,      value_kind::text,    "the file", ""},
 };
 
 // The @view values of a grid (B.8), of a graph (B.10), and the @preview values (B.11)
-std::string_view const views[] = {"fill", "shape", "corner", "text", "border", "ramp", "tiles",
+std::string_view const views[] = {"fill", "shape", "corner", "text", "border", "tiles",
                                   "hidden"};
 std::string_view const graph_views[] = {"nodes", "regions", "hidden"};
 std::string_view const previews[] = {"flat", "stack"};
@@ -204,6 +206,11 @@ std::string directive_set::preview() const {
     return "";
 }
 
+std::string directive_set::entry() const {
+    if (auto d = find("entry", directive_target::file, "", "")) return d->value;
+    return "main";
+}
+
 std::optional<uint64_t> directive_set::seed() const {
     if (auto d = find("seed", directive_target::file, "", "")) return d->number;
     return std::nullopt;
@@ -316,6 +323,12 @@ directive_set read_directives(module_closure const& mods) {
                     warn(at + " takes flat or stack, got '" + r.value + "'; ignored");
                     continue;
                 }
+                if (r.key == "entry" &&
+                    std::none_of(ast.sequences.begin(), ast.sequences.end(),
+                                 [&](sequence_decl const& sq) { return sq.name.text == r.value; })) {
+                    warn(at + " names no sequence '" + r.value + "'; ignored");
+                    continue;
+                }
             } else {
                 uint64_t max = spec->target == directive_target::file ? UINT64_MAX : INT32_MAX;
                 bool negative = r.value[0] == '-';
@@ -373,13 +386,25 @@ directive_set read_directives(module_closure const& mods) {
                              "'; ignored");
                         continue;
                     }
-                    if (r.key == "view" && !graph && !one_of(views, r.value)) {
-                        warn(at + " takes fill, shape, corner, text, border, ramp, tiles or hidden, got '" +
+                    if (r.key == "view" && !graph && r.value == "ramp") {
+                        // the view before @ramp: a number grid is on a gradient in every view
+                        warn("'@view=ramp' is no view any more: a grid of number is coloured on a "
+                             "gradient in every view (pick one with '@ramp'); write '@view=fill'. "
+                             "It is drawn as fill");
+                        d.value = "fill";
+                    }
+                    if (r.key == "view" && !graph && !one_of(views, d.value)) {
+                        warn(at + " takes fill, shape, corner, text, border, tiles or hidden, got '" +
                              r.value + "'; ignored");
                         continue;
                     }
-                    if (r.key == "tileset" && graph) {
+                    if ((r.key == "tileset" || r.key == "ramp") && graph) {
                         warn(at + " is for a grid, and '" + d.name + "' is a graph; ignored");
+                        continue;
+                    }
+                    if (r.key == "ramp" && !number_grid[d.name]) {
+                        warn(at + " is for a grid of number, and '" + d.name +
+                             "' holds tags; ignored");
                         continue;
                     }
                 }
@@ -414,9 +439,6 @@ directive_set read_directives(module_closure const& mods) {
             out.warnings.warning(mods.names[(size_t)d.loc.mod], d.loc.line, d.loc.col,
                                  d.loc.end_line, d.loc.end_col, std::move(msg));
         };
-        if (d.value == "ramp" && !number_grid[d.name])
-            warn("'@view=ramp' is for a grid of number, and '" + d.name +
-                 "' holds tags; it is drawn as fill");
         if (d.value == "tiles" && !out.find("tileset", directive_target::layer, "", d.name))
             warn("'@view=tiles' needs a '@tileset' on '" + d.name + "'; it is drawn as fill");
     }

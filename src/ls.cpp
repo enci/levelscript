@@ -85,6 +85,13 @@ std::string grid::valueName(int mask) const {
     return vals[value_id];
 }
 
+std::string grid::tagName() const {
+    if (!data_ || layer_ < 0 || layer_ >= (int)data_->layers.size()) return "";
+    int tag = data_->layers[layer_].tag_id;
+    if (tag < 0 || tag >= (int)data_->info->tag_names.size()) return "";
+    return data_->info->tag_names[tag];
+}
+
 // ── graph ────────────────────────────────────────────────────────────────────
 
 graph::graph(std::shared_ptr<graph_data const> data) : data_(std::move(data)) {}

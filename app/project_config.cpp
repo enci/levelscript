@@ -40,7 +40,6 @@ static std::string mode_str(layer_mode m) {
         case layer_mode::text:    return "text";
         case layer_mode::color:   return "color";
         case layer_mode::tile:    return "tile";
-        case layer_mode::heatmap: return "heatmap";
         case layer_mode::shape:   return "shape";
         case layer_mode::corner:  return "corner";
         case layer_mode::border:  return "border";
@@ -65,7 +64,7 @@ static corner_size corner_from_str(std::string const& s) {
 static layer_mode mode_from_str(std::string const& s) {
     if (s == "color")   return layer_mode::color;
     if (s == "tile")    return layer_mode::tile;
-    if (s == "heatmap") return layer_mode::heatmap;
+    if (s == "heatmap") return layer_mode::color;   // a sidecar from before @ramp
     if (s == "shape")   return layer_mode::shape;
     if (s == "corner")  return layer_mode::corner;
     if (s == "border")  return layer_mode::border;
@@ -130,17 +129,17 @@ void project_config::sync_layers(std::vector<std::string> const& layer_names) {
 }
 
 // `tiles` is the Tile mode, drawing from the grid's @tileset unless the user
-// picks another; `ramp` and `tiles` suit only a grid of number, and are drawn
-// as fill elsewhere (spec B.8); `hidden` starts the grid hidden.
+// picks another; it suits only a grid of number, and is drawn as fill
+// elsewhere (spec B.8); `hidden` starts the grid hidden. How a number grid is
+// coloured is its @ramp, apart from its view.
 std::vector<layer_view> project_config::views_of(directive_set const& dirs,
         std::vector<std::pair<std::string, bool>> const& grids) {
     std::vector<layer_view> out;
     for (size_t i = 0; i < grids.size(); ++i) {
         auto const& [name, number] = grids[i];
-        // A number grid defaults to a ramp, which reads better than a color per
-        // value; the first tag grid is fill and the other tag grids shapes.
-        layer_view v{ name, "", number ? layer_mode::heatmap
-                                       : i == 0 ? layer_mode::color : layer_mode::shape, true, "" };
+        // A number grid defaults to fill (on its gradient, layer_ramp); the
+        // first tag grid is fill and the other tag grids shapes.
+        layer_view v{ name, "", number || i == 0 ? layer_mode::color : layer_mode::shape, true, "", "" };
         if (auto d = dirs.find("view", directive_target::layer, "", name)) {
             v.view = d->value;
             if      (v.view == "fill")   v.mode = layer_mode::color;
@@ -148,12 +147,13 @@ std::vector<layer_view> project_config::views_of(directive_set const& dirs,
             else if (v.view == "corner") v.mode = layer_mode::corner;
             else if (v.view == "text")   v.mode = layer_mode::text;
             else if (v.view == "border") v.mode = layer_mode::border;
-            else if (v.view == "ramp")   v.mode = number ? layer_mode::heatmap : layer_mode::color;
             else if (v.view == "tiles")  v.mode = number ? layer_mode::tile : layer_mode::color;
             else if (v.view == "hidden") v.visible = false;
         }
         if (auto d = dirs.find("tileset", directive_target::layer, "", name))
             v.tileset = d->value;
+        if (auto d = dirs.find("ramp", directive_target::layer, "", name))
+            v.ramp = d->value;
         out.push_back(std::move(v));
     }
     return out;
@@ -184,6 +184,7 @@ void project_config::apply_views(std::vector<layer_view> const& views) {
         for (auto const& v : views) {
             if (v.name != lc.name) continue;
             lc.base_tileset = v.tileset;
+            lc.base_ramp    = v.ramp;
             lc.base_mode    = v.mode;
             lc.base_visible = v.visible;
             if (lc.view != v.view) {
@@ -288,6 +289,7 @@ project_config project_config::load(std::string const& ls_path,
                 lc.mode    = mode_from_str(jget(jl, "mode", std::string{"text"}));
                 lc.tileset = jget(jl, "tileset", std::string{});
                 lc.corner  = corner_from_str(jget(jl, "corner", std::string{"normal"}));
+                lc.ramp    = jget(jl, "ramp", std::string{});
                 if (auto it = jl.find("view"); it != jl.end() && it->is_string())
                     lc.view = it->get<std::string>();
                 cfg.layers.push_back(std::move(lc));
@@ -303,6 +305,19 @@ project_config project_config::load(std::string const& ls_path,
                 for (auto& lc : cfg.layers)
                     if (lc.mode == layer_mode::tile && lc.tileset.empty())
                         lc.tileset = "Tileset";
+            }
+            // "ramps": {"<name>": ["rrggbb", ...]}, two stops or more
+            if (j.contains("ramps") && j["ramps"].is_object()) {
+                for (auto const& [rname, jr] : j["ramps"].items()) {
+                    if (!jr.is_array()) continue;
+                    ramp_config r{ rname, {} };
+                    for (auto const& js : jr) {
+                        uint32_t col;
+                        if (js.is_string() && hex_to_color(js.get<std::string>(), col))
+                            r.stops.push_back(col);
+                    }
+                    if (r.stops.size() >= 2) cfg.ramps.push_back(std::move(r));
+                }
             }
             if (j.contains("tag_colors") && j["tag_colors"].is_object()) {
                 for (auto const& [tname, jvc] : j["tag_colors"].items()) {
@@ -375,6 +390,7 @@ void project_config::save(std::string const& ls_path) const {
         if (lc.opacity != def_layer.opacity) jl["opacity"] = lc.opacity;
         if (lc.tileset != def_layer.tileset) jl["tileset"] = lc.tileset;
         if (lc.corner  != def_layer.corner)  jl["corner"]  = corner_str(lc.corner);
+        if (lc.ramp    != def_layer.ramp)    jl["ramp"]    = lc.ramp;
         if (!jl.empty()) j["layers"][lc.name] = jl;
     }
     // a graph's overlay where it differs from what its @view gives, with that @view
@@ -388,6 +404,8 @@ void project_config::save(std::string const& ls_path) const {
         for (auto const& [g, b] : graph_bases)
             if (graph_shown(g) != b.shown && !b.view.empty()) j["graph_views"][g] = b.view;
     }
+    for (auto const& r : ramps)
+        for (auto col : r.stops) j["ramps"][r.name].push_back(color_to_hex(col));
     for (auto const& [pname, v] : params)
         j["params"][pname] = v ? json(*v) : json(nullptr);
     for (auto const& [tname, vmap] : tag_colors)
@@ -450,6 +468,49 @@ tileset_config const* project_config::find_tileset(std::string const& name) cons
     for (auto const& ts : builtins())
         if (same_name(ts.name, name)) return &ts;
     return nullptr;
+}
+
+uint32_t ramp_config::at(float t) const {
+    if (stops.empty()) return 0xFF000000u;
+    if (stops.size() == 1 || !(t > 0.f)) return stops.front() | 0xFF000000u;
+    if (t >= 1.f) return stops.back() | 0xFF000000u;
+    float  f = t * (float)(stops.size() - 1);
+    size_t i = (size_t)f;
+    float  s = f - (float)i;
+    uint32_t a = stops[i], b = stops[i + 1], out = 0xFF000000u;
+    for (int sh = 0; sh < 24; sh += 8) {
+        float ca = (float)((a >> sh) & 0xFF), cb = (float)((b >> sh) & 0xFF);
+        out |= (uint32_t)(ca + (cb - ca) * s + 0.5f) << sh;
+    }
+    return out;
+}
+
+std::vector<ramp_config> const& project_config::builtin_ramps() {
+    // 0xAABBGGRR
+    auto c = [](uint32_t rgb) {
+        return 0xFF000000u | ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
+    };
+    static std::vector<ramp_config> const list = {
+        // the debugger's heatmap since before @ramp
+        { "heat",    { c(0x0000DC), c(0x00D2D2), c(0xDCD200), c(0xDC0000) }, true },
+        { "grey",    { c(0x202020), c(0xF0F0F0) }, true },
+        { "viridis", { c(0x440154), c(0x3B528B), c(0x21918C), c(0x5EC962), c(0xFDE725) }, true },
+    };
+    return list;
+}
+
+ramp_config const* project_config::find_ramp(std::string const& name) const {
+    for (auto const& r : ramps)
+        if (same_name(r.name, name)) return &r;
+    for (auto const& r : builtin_ramps())
+        if (same_name(r.name, name)) return &r;
+    return nullptr;
+}
+
+ramp_config const* project_config::layer_ramp(layer_config const& lc) const {
+    std::string const& name = lc.ramp_name();
+    if (name == "none") return nullptr;
+    return find_ramp(name.empty() ? "heat" : name);
 }
 
 }  // namespace ls

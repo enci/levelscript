@@ -101,29 +101,6 @@ ImU32 with_alpha(ImU32 col, float opacity) {
     return (col & 0x00FFFFFFu) | ((ImU32)(opacity * 255.f + 0.5f) << 24);
 }
 
-ImU32 heatmap_color(float t, float opacity) {
-    struct stop { float t; ImU8 r, g, b; };
-    static constexpr stop stops[] = {
-        {0.00f,   0,   0, 220},
-        {0.33f,   0, 210, 210},
-        {0.66f, 220, 210,   0},
-        {1.00f, 220,   0,   0},
-    };
-    auto lerp8 = [](ImU8 a, ImU8 b, float s) -> ImU8 {
-        return (ImU8)((float)a + ((float)b - (float)a) * s + 0.5f);
-    };
-    ImU8 alpha = (ImU8)(opacity * 255.f + 0.5f);
-    for (int i = 0; i < 3; ++i) {
-        if (t <= stops[i + 1].t) {
-            float s = (t - stops[i].t) / (stops[i + 1].t - stops[i].t);
-            return IM_COL32(lerp8(stops[i].r, stops[i + 1].r, s),
-                            lerp8(stops[i].g, stops[i + 1].g, s),
-                            lerp8(stops[i].b, stops[i + 1].b, s), alpha);
-        }
-    }
-    return IM_COL32(220, 0, 0, alpha);
-}
-
 void col3_from_u32(uint32_t c, float out[3]) {
     out[0] = ((c >> 0) & 0xFF) / 255.f;
     out[1] = ((c >> 8) & 0xFF) / 255.f;
@@ -1316,6 +1293,7 @@ static void draw_mode_combo(layer_mode& mode, bool numeric);              // lay
 static void draw_tileset_combo(std::string& name, std::string const& base,
                                std::vector<tileset_config> const& tilesets);
 static void draw_corner_size_combo(corner_size& size);
+static void draw_ramp_combo(std::string& name, std::string const& base, project_config const& cfg);
 static void set_sampler_linear(ImDrawList const*, ImDrawCmd const*);
 
 layer_thumbs::~layer_thumbs() {
@@ -1334,8 +1312,8 @@ void layer_thumbs::reset(project_config& cfg) {
 }
 
 // Repaint every layer's texture from the snapshot: tag layers in the shared
-// tag palette (named masks included, mask_to_slot), number layers as a heatmap
-// over the layer's own value range, empty cells in a neutral tone.
+// tag palette (named masks included, mask_to_slot), number layers on their
+// gradient over the layer's own value range, empty cells in a neutral tone.
 static void rebuild_thumbs(script const& sc, debug_run const& run,
                            project_config const& cfg, SDL_Renderer* renderer,
                            layer_thumbs& th) {
@@ -1355,24 +1333,22 @@ static void rebuild_thumbs(script const& sc, debug_run const& run,
     for (int li = 0; li < n; ++li) {
         grid g = lv.layer(li);
         palette pal = layer_palette(sc.meta, cfg, sc.meta.layer_id(lv.layer_name(li)));
-        // How the viewport draws this layer: a number grid is a ramp only in Heatmap
-        // mode, else its numbers are ids, colored from the palette like tag values.
-        layer_mode mode = layer_mode::color;
-        for (auto const& lc : cfg.layers)
-            if (lc.name == lv.layer_name(li)) { mode = lc.mode; break; }
-        const bool ramp = g.is_number() && (mode == layer_mode::heatmap || mode == layer_mode::tile);
-        int lo = INT_MAX, hi = INT_MIN;
-        if (ramp)
-            for (int y = 0; y < h; ++y)
-                for (int x = 0; x < w; ++x)
-                    if (g.at(x, y) != -1) { lo = std::min(lo, g.at(x, y)); hi = std::max(hi, g.at(x, y)); }
+        // How the viewport colours this layer: a number grid on its gradient
+        // (layer_ramp; in Tile mode too, its tiles being numbers), over the
+        // run's range so far, else its numbers are ids, colored from the
+        // palette like tag values.
+        layer_config lc{ lv.layer_name(li) };
+        for (auto const& c : cfg.layers)
+            if (c.name == lc.name) { lc = c; break; }
+        ramp_config const* rp = g.is_number() ? cfg.layer_ramp(lc) : nullptr;
+        value_range const* rr = run.range(lc.name);
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
                 ImU32& c = px[(size_t)y * w + x];
                 if (g.is_empty(x, y)) { c = empty; continue; }
                 int v = g.at(x, y);
-                if (ramp)
-                    c = heatmap_color(hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.f, 1.f) | IM_COL32(0, 0, 0, 255);
+                if (rp)
+                    c = (ImU32)rp->at(rr ? rr->t(v) : 0.f);
                 else if (g.is_number())
                     c = tag_color(pal.tag_id, v, pal.colors, pal.defaults) | IM_COL32(0, 0, 0, 255);
                 else
@@ -1419,8 +1395,12 @@ void draw_layers_window(script const& sc, debug_run const& run, project_config& 
     }
     // The thumbnails bake in theme colors (the tag palette) and the viewport's background,
     // so a theme change rebuilds them as a new run state does.
-    uint64_t sig = 1469598103934665603ull;   // the layers' modes, as set in this pane
-    for (auto const& lc : cfg.layers) sig = (sig ^ (uint64_t)lc.mode) * 1099511628211ull;
+    uint64_t sig = 1469598103934665603ull;   // the layers' modes and ramps, as set in this pane
+    for (auto const& lc : cfg.layers) {
+        sig = (sig ^ (uint64_t)lc.mode) * 1099511628211ull;
+        for (unsigned char ch : lc.ramp_name()) sig = (sig ^ ch) * 1099511628211ull;
+        sig = (sig ^ 0xFFu) * 1099511628211ull;
+    }
     if (th.version != run.version || th.dark != is_dark_theme() || th.bg != cfg.grid_bg_color ||
             th.sig != sig) {
         rebuild_thumbs(sc, run, cfg, renderer, th);
@@ -1475,6 +1455,11 @@ void draw_layers_window(script const& sc, debug_run const& run, project_config& 
             if (lc->mode == layer_mode::corner) {
                 ImGui::SameLine();
                 draw_corner_size_combo(lc->corner);
+            }
+            // the gradient of a grid of number, in each mode that colours by value
+            if (numeric && lc->mode != layer_mode::tile && lc->mode != layer_mode::border) {
+                ImGui::SameLine();
+                draw_ramp_combo(lc->ramp, lc->base_ramp, cfg);
             }
         }
 
@@ -1660,23 +1645,6 @@ void draw_grid_composite(script const& sc, debug_run const& run,
         return;
     }
 
-    // Precompute heatmap min/max per layer (only for heatmap mode).
-    struct heat_range { int lo{INT_MAX}, hi{INT_MIN}; };
-    std::vector<heat_range> heat(cfg.layers.size());
-    for (size_t li = 0; li < cfg.layers.size(); ++li) {
-        auto const& lc = cfg.layers[li];
-        if (!lc.visible || lc.mode != layer_mode::heatmap) continue;
-        grid g = lv[lc.name];
-        for (int y = 0; y < rows; ++y)
-            for (int x = 0; x < cols; ++x) {
-                int v = g.at(x, y);
-                if (v >= 0 || (v < -1)) {
-                    heat[li].lo = std::min(heat[li].lo, v);
-                    heat[li].hi = std::max(heat[li].hi, v);
-                }
-            }
-    }
-
     float       total_w    = cols * cell_px;
     float       total_h    = rows * cell_px;
     // A grid smaller than the pane sits in its middle, not in the top-left corner.
@@ -1706,7 +1674,7 @@ void draw_grid_composite(script const& sc, debug_run const& run,
     // group in declaration order.
     auto rank = [](layer_mode m) {
         switch (m) {
-            case layer_mode::color: case layer_mode::heatmap: case layer_mode::tile: return 0;
+            case layer_mode::color: case layer_mode::tile: return 0;
             case layer_mode::border: return 2;
             default: return 1;
         }
@@ -1747,6 +1715,16 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                               ? (float)ts->tile_h / tex->height : 0.f;
         float tile_uv_x     = (tile_id && ts) ? (float)ts->x / tex->width  : 0.f;
         float tile_uv_y     = (tile_id && ts) ? (float)ts->y / tex->height : 0.f;
+
+        // A grid of number on a gradient (spec B.8 @ramp), over the values it
+        // has held so far in the run; else a colour per value, as tags have
+        ramp_config const* rp = g.is_number() ? cfg.layer_ramp(lc) : nullptr;
+        value_range const* rr = run.range(lc.name);
+        auto value_color = [&](int v, int vid) -> ImU32 {
+            ImU32 c = rp ? (ImU32)rp->at(rr ? rr->t(v) : 0.f)
+                         : tag_color(pal.tag_id, vid, pal.colors, pal.defaults);
+            return with_alpha(c, lc.opacity);
+        };
 
         // Shape mode: this tag's per-value shapes (sparse; unset -> default_shape).
         std::unordered_map<int, tag_shape> const* shapes = nullptr;
@@ -1789,8 +1767,8 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                 if (v == -1) continue;   // empty (public API sentinel)
                 // tag_color()/cell_glyph() key by 0-based value id; v is a
                 // mask for a tag layer but the real number as-is
-                // for a numeric one (tile/heatmap modes are numeric-only or
-                // numeric-semantics, so they keep using v directly).
+                // for a numeric one (tile mode is numeric-only, so it keeps
+                // using v directly).
                 int vid = g.is_number() ? v : mask_to_slot(sc.meta, pal.tag_id, v);
 
                 ImVec2 p0 = { origin.x + x * cell_px, origin.y + y * cell_px };
@@ -1812,18 +1790,6 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                         break;
                     }
 
-                    case layer_mode::heatmap: {
-                        auto const& hr = heat[li];
-                        float t = (hr.hi > hr.lo)
-                                  ? (float)(v - hr.lo) / (float)(hr.hi - hr.lo)
-                                  : 0.f;
-                        dl->AddRectFilled(p0, p1, heatmap_color(t, lc.opacity));
-                        if (show_glyph)
-                            draw_centered_text(dl, p0, cell_px,
-                                IM_COL32(255, 255, 255, 180),
-                                std::to_string(v).c_str());
-                        break;
-                    }
 
                     case layer_mode::shape: {
                         tag_shape sh = default_shape(vid);
@@ -1832,9 +1798,7 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                             if (f != shapes->end()) sh = f->second;
                         }
                         draw_shape(dl, { (p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f },
-                                   cell_px * 0.36f, sh,
-                                   with_alpha(tag_color(pal.tag_id, vid, pal.colors, pal.defaults),
-                                              lc.opacity));
+                                   cell_px * 0.36f, sh, value_color(v, vid));
                         break;
                     }
 
@@ -1842,8 +1806,7 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                         float  s   = cell_px * (lc.corner == corner_size::tiny  ? 0.18f
                                                : lc.corner == corner_size::small ? 0.28f
                                                                                  : 0.40f);
-                        ImU32  col = with_alpha(tag_color(pal.tag_id, vid, pal.colors, pal.defaults),
-                                                lc.opacity);
+                        ImU32  col = value_color(v, vid);
                         switch (corner_slot[li]) {
                             case 0: dl->AddTriangleFilled(p0, { p0.x + s, p0.y },
                                                           { p0.x, p0.y + s }, col); break;
@@ -1858,15 +1821,13 @@ void draw_grid_composite(script const& sc, debug_run const& run,
                     }
 
                     case layer_mode::color:
-                        dl->AddRectFilled(p0, p1,
-                            with_alpha(tag_color(pal.tag_id, vid, pal.colors, pal.defaults), lc.opacity));
+                        dl->AddRectFilled(p0, p1, value_color(v, vid));
                         break;
 
                     case layer_mode::text:
                     default:
                         if (show_glyph)
-                            draw_centered_text(dl, p0, cell_px,
-                                with_alpha(tag_color(pal.tag_id, vid, pal.colors, pal.defaults), lc.opacity),
+                            draw_centered_text(dl, p0, cell_px, value_color(v, vid),
                                 cell_label(sc, pal.tag_id, vid).c_str());
                         break;
                 }
@@ -1980,7 +1941,6 @@ static void draw_mode_combo(layer_mode& mode, bool numeric) {
         { layer_mode::text,    phosphor::PH_TEXT_AA,     "Text"    },
         { layer_mode::color,   phosphor::PH_PALETTE,     "Color"   },
         { layer_mode::tile,    phosphor::PH_IMAGE,       "Tile"    },
-        { layer_mode::heatmap, phosphor::PH_THERMOMETER, "Heatmap" },
         { layer_mode::shape,   phosphor::PH_SHAPES,      "Shape"   },
         { layer_mode::corner,  phosphor::PH_CORNERS_OUT, "Corner"  },
         { layer_mode::border,  phosphor::PH_GRID_FOUR,   "Border"  },
@@ -2039,6 +1999,51 @@ static void draw_tileset_combo(std::string& name, std::string const& base,
             if (shadowed) continue;
             if (first) { ImGui::SeparatorText("Built-in"); first = false; }
             item(ts);
+        }
+        ImGui::EndCombo();
+    }
+}
+
+// The gradient (by name) a grid of number is coloured on: the user's pick,
+// "none" for a colour per value, else the grid's @ramp (`base`). Lists the
+// sidecar's gradients, then the built-in ones they do not shadow, each with a
+// strip of its colours.
+static void draw_ramp_combo(std::string& name, std::string const& base, project_config const& cfg) {
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(dp(46.f));
+    // no pick and no @ramp: the default gradient (layer_ramp)
+    std::string const shown = !name.empty() ? name : !base.empty() ? base : "heat";
+    std::string preview = shown == "none" ? "--" : shown.substr(0, 3);
+    ImGui::SetNextWindowSizeConstraints({ dp(170.f), 0.f }, { FLT_MAX, FLT_MAX });
+    bool open = ImGui::BeginCombo("##ramp", preview.c_str());
+    if (!open && ImGui::IsItemHovered())
+        ImGui::SetTooltip("Ramp: %s%s",
+                          shown == "none" ? "(a colour per value)" : shown.c_str(),
+                          name.empty() && !base.empty() ? " (@ramp)" : "");
+    if (open) {
+        std::string def = base.empty() ? "(script: heat)" : "@ramp: " + base;
+        if (ImGui::Selectable(def.c_str(), name.empty())) name.clear();
+        if (ImGui::Selectable("(a colour per value)", name == "none")) name = "none";
+        auto item = [&](ramp_config const& r) {
+            bool selected = (r.name == name);
+            ImVec2 at = ImGui::GetCursorScreenPos();
+            if (ImGui::Selectable(r.name.c_str(), selected)) name = r.name;
+            if (selected) ImGui::SetItemDefaultFocus();
+            // a strip of the gradient at the row's right
+            float h = ImGui::GetTextLineHeight(), sw = dp(64.f);
+            float x0 = at.x + ImGui::GetContentRegionAvail().x - sw, y0 = at.y + h * 0.2f;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            int const n = 16;
+            for (int i = 0; i < n; ++i)
+                dl->AddRectFilled({ x0 + sw * i / n, y0 }, { x0 + sw * (i + 1) / n, y0 + h * 0.6f },
+                                  (ImU32)r.at((float)i / (n - 1)));
+        };
+        for (auto const& r : cfg.ramps) item(r);
+        bool first = true;
+        for (auto const& r : project_config::builtin_ramps()) {
+            if (cfg.find_ramp(r.name) != &r) continue;   // shadowed by the sidecar's
+            if (first) { ImGui::SeparatorText("Built-in"); first = false; }
+            item(r);
         }
         ImGui::EndCombo();
     }

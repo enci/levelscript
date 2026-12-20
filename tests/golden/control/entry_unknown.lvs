@@ -1,0 +1,10 @@
+// @seed=42
+// @entry=nowhere
+// A directive naming no sequence is a warning and is ignored: main runs.
+// @expect grid level count(floor) == 40
+tag geo { floor }
+layers { level: grid of geo }
+sequence main {
+    resize(8, 5)
+    everywhere { level[.] => level[floor] }
+}

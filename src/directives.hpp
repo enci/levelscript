@@ -21,7 +21,10 @@
 //   @view=ID       a grid, a graph how the tools first draw it (a graph: nodes,
 //                                  regions or hidden)
 //   @tileset=ID    a grid          the named tileset its `tiles` view draws from
+//   @ramp=ID       a number grid   the gradient its values are coloured on, in
+//                                  any view; none: a colour per value
 //   @preview=ID    the file        the tools' starting view: flat or stack (3D)
+//   @entry=ID      the file        the sequence the tools run by default
 //   @expect TEXT   the file        a test expectation (repeatable)
 //   @param P=N     the file        a param value for test runs (name = P, value = N)
 
@@ -56,6 +59,9 @@ struct directive_set {
     std::optional<uint64_t> seed() const;
     // The root file's @preview: "flat", "stack", or "" when it has none.
     std::string preview() const;
+    // The sequence the tools run when not told otherwise: the root file's
+    // @entry, else "main" (a tool convention, section 6).
+    std::string entry() const;
     // The root file's @expect texts, in order, and its @param values.
     std::vector<std::string> expects() const;
     std::vector<std::pair<std::string, int>> params() const;

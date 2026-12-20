@@ -1,0 +1,12 @@
+// @seed=42
+// @entry=decorate
+// The tools run `decorate`, not the `main` this file gets from
+// entry_base.lvs (Appendix B.12). Names are unique across the closure, so
+// the root cannot declare a main of its own; the directive picks its sequence.
+// @expect grid level count(floor) == 37
+// @expect grid level count(door) == 3
+use "entry_base.lvs"
+sequence decorate {
+    once main
+    scatter(3) { level[floor] => level[door] }
+}

@@ -15,7 +15,7 @@ static void usage(char const* argv0) {
     std::cerr << "Usage: " << argv0 << " [--seed N] [--entry name] [file.lvs]\n"
               << "  --seed   the seed: decimal, or hex as the seed field shows it (72B709BB,\n"
               << "           0x00012345)\n"
-              << "  --entry  the sequence to run (default: main)\n"
+              << "  --entry  the sequence to run (default: the file's @entry, else main)\n"
               << "  --screenshot out.png  save the window as a PNG and exit; with\n"
               << "           --theme light|dark|system, --size WxH, --steps N (Step Into\n"
               << "           N times first), --continue (run to the first breakpoint),\n"
@@ -26,7 +26,7 @@ static void usage(char const* argv0) {
 int main(int argc, char* argv[]) {
     std::optional<uint64_t> seed;
     std::string path;
-    std::string entry = "main";   // a tool convention, changeable in the UI
+    std::string entry;   // "": the file's @entry, else main (tool conventions); changeable in the UI
     ls::debug_options opts;
 
     for (int i = 1; i < argc; ++i) {

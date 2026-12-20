@@ -332,7 +332,7 @@
       showError('');
       if (blocked()) return false;
       view.resetRun();
-      const id = mod.run_begin(source(), fileName, seed >>> 0, 'main', resolver(fileName), params);
+      const id = mod.run_begin(source(), fileName, seed >>> 0, '', resolver(fileName), params);
       if (id < 0) { showError(mod.run_last_error()); setStatus('compile error', true); return false; }
       sessionId = id;
       return true;

@@ -209,6 +209,28 @@ TEST_CASE("directives: a @view that does not suit its grid warns") {
     CHECK(read("tag t { a }\nlayers {\n g: grid of t // @tileset=s\n}\n").warnings.all.empty());
 }
 
+TEST_CASE("directives: @ramp colours a grid of number in any view") {
+    auto d = read("layers {\n"
+                  "    sdf:  grid of number   // @view=corner @ramp=heat\n"
+                  "    cost: grid of number   // @view=text @ramp=grey\n"
+                  "    // @ramp=viridis\n"
+                  "    h:    grid of number\n"
+                  "}\n");
+    CHECK(d.warnings.all.empty());
+    CHECK(d.find("ramp", directive_target::layer, "", "sdf")->value == "heat");
+    CHECK(d.find("ramp", directive_target::layer, "", "cost")->value == "grey");
+    CHECK(d.find("ramp", directive_target::layer, "", "h")->value == "viridis");
+    // a ramp under a view that ignores it is kept for the tools to switch to
+    CHECK(read("layers {\n g: grid of number // @view=border @ramp=heat\n}\n").warnings.all.empty());
+    // a tag grid has a colour per value, and a graph none
+    auto tags = read("tag t { a }\nlayers {\n g: grid of t // @ramp=heat\n}\n");
+    CHECK(warns(tags, "'@ramp' is for a grid of number, and 'g' holds tags; ignored"));
+    CHECK(!tags.find("ramp", directive_target::layer, "", "g"));
+    CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t\n m: graph of g // @ramp=heat\n}\n"),
+                "'@ramp' is for a grid, and 'm' is a graph"));
+    CHECK(warns(read("tag t {\n a // @ramp=heat\n}\n"), "needs a grid"));
+}
+
 TEST_CASE("directives: the same key twice - the last one applies") {
     auto d = read("tag t {\n // @name=x\n a // @name=y\n}\n");
     CHECK(warns(d, "duplicate '@name'"));
@@ -219,6 +241,29 @@ TEST_CASE("directives: the same key twice - the last one applies") {
 TEST_CASE("directives: equal display names within one tagset warn") {
     CHECK(warns(read("tag t {\n a // @name=x\n b // @name=x\n}\n"), "already the display name"));
     CHECK(read("tag t {\n a // @name=x\n}\ntag u {\n a // @name=x\n}\n").warnings.all.empty());
+}
+
+TEST_CASE("directives: @entry names the tools' default entry") {
+    std::string const body = "tag t { a }\nlayers {\n g: grid of t\n}\nsequence main {\n}\nsequence other {\n}\n";
+    CHECK(read(body).entry() == "main");                        // no @entry: the tools' main
+    CHECK(read("// @entry=other\n" + body).entry() == "other");
+    CHECK(read("// @seed=3 @entry=main\n" + body).entry() == "main");
+    auto d = read("// @entry=nowhere\n" + body);
+    CHECK(warns(d, "'@entry' names no sequence 'nowhere'"));
+    CHECK(d.entry() == "main");
+    CHECK(warns(read("// @entry=9\n" + body), "takes a name"));
+    CHECK(warns(read(body + "// @entry=other\n"), "must be on its own line before the first declaration"));
+}
+
+TEST_CASE("directives: @entry picks the root's sequence over a used main") {
+    resolver r = [](std::string const& path, std::string const&) -> std::optional<module_source> {
+        if (path != "lib.lvs") return std::nullopt;
+        return module_source{"lib.lvs", "// @entry=main\ntag t { a }\nsequence main {\n}\n"};
+    };
+    auto d = read_directives("// @entry=decorate\nuse \"lib.lvs\"\nsequence decorate {\n once main\n}\n",
+                             "root.lvs", r);
+    CHECK(d.entry() == "decorate");
+    CHECK(warns(d, "root file only"));   // the used file's @entry is not read
 }
 
 TEST_CASE("directives: @seed in a used module is ignored") {

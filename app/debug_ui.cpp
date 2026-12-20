@@ -231,6 +231,7 @@ bool load_script(script& sc) {
     sc.gen    = std::move(gen);
     sc.ast    = std::move(mods.merged);
     sc.meta   = std::move(meta);
+    if (sc.entry_auto) sc.entry_name = sc.dirs.entry();
     sc.entry  = sc.gen.sequence(sc.entry_name);
     if (sc.entry < 0 && sc.gen.sequence_count() > 0) {
         sc.entry      = 0;
@@ -383,6 +384,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
     script sc;
     sc.path = path;
     sc.entry_name = entry;
+    sc.entry_auto = entry.empty();   // "": the file's @entry, else main
     if (!path.empty() && !load_script(sc)) {
         std::fprintf(stderr, "%s", sc.full_error.c_str());
         return 1;
@@ -679,6 +681,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
         sc = script{};
         sc.path = path;
         sc.entry_name = entry;
+        sc.entry_auto = entry.empty();
         load_script(sc);
         cfg = project_config::load(path, sc.layer_names());
         cfg.apply_views(layer_views(sc));
@@ -1206,6 +1209,7 @@ int run_debug_ui(std::string const& start_path, std::optional<uint64_t> fixed_se
                     if (ImGui::Selectable(sc.gen.sequence_name(i).c_str(), sel) && !sel) {
                         sc.entry      = i;
                         sc.entry_name = sc.gen.sequence_name(i);
+                        sc.entry_auto = false;   // the pick outlasts reloads
                         run.restart(sc.gen, sc.entry, seed, sc.run_params());
                     }
                     if (sel) ImGui::SetItemDefaultFocus();

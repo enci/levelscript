@@ -25,6 +25,6 @@ struct debug_options {
 };
 
 int run_debug_ui(std::string const& path, std::optional<uint64_t> fixed_seed,
-                 std::string const& entry = "main", debug_options const& opts = {});
+                 std::string const& entry = "", debug_options const& opts = {});
 
 }  // namespace ls

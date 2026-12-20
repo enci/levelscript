@@ -11,7 +11,7 @@ namespace ls {
 
 struct directive_set;
 
-enum class layer_mode { text, color, tile, heatmap, shape, corner, border };
+enum class layer_mode { text, color, tile, shape, corner, border };
 
 // Marker shape a tag value can be given (used by the shape layer mode).
 // Persisted by name, so the enum can grow without breaking old sidecars.
@@ -38,6 +38,13 @@ struct layer_config {
     std::string base_tileset;
     std::string const& tileset_name() const { return tileset.empty() ? base_tileset : tileset; }
     corner_size corner{corner_size::normal};   // Corner mode only
+    // The gradient (ramp_config) a grid of number is coloured on, by name: the
+    // user's pick, "none" for a colour per value, "" for the grid's @ramp
+    // (spec B.8), which `base_ramp` holds, set from the script on each load
+    // and never saved.
+    std::string ramp;
+    std::string base_ramp;
+    std::string const& ramp_name() const { return ramp.empty() ? base_ramp : ramp; }
     // The grid's @view (spec B.8) that mode and visible were chosen under ("":
     // none); nullopt until known. When the script's @view changes, mode and
     // visible go back to what it gives (apply_views).
@@ -54,6 +61,29 @@ struct layer_view {
     layer_mode  mode{layer_mode::text};
     bool        visible{true};
     std::string tileset;   // the @tileset; "": none
+    std::string ramp;      // the @ramp; "": none
+};
+
+// A gradient a grid of number is coloured on (spec B.8 @ramp): colours
+// (0xAABBGGRR) spaced evenly from the lowest value to the highest.
+struct ramp_config {
+    std::string           name;
+    std::vector<uint32_t> stops;
+    bool                  builtin{false};   // the tool's own; never saved
+    // The colour at t in [0, 1], opaque
+    uint32_t at(float t) const;
+};
+
+// The lowest and highest value a grid of number has held so far in a run:
+// a ramp's range only widens (spec B.8).
+struct value_range {
+    int lo{0}, hi{-1};   // empty while hi < lo
+    void widen(int v) {
+        if (hi < lo) { lo = hi = v; return; }
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    float t(int v) const { return hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.f; }
 };
 
 struct tileset_config {
@@ -85,6 +115,7 @@ struct project_config {
     float                         mini_px{24.f};
     uint32_t                      grid_bg_color{0xFF282828};   // 0xAABBGGRR
     std::vector<tileset_config>   tilesets;
+    std::vector<ramp_config>      ramps;    // the sidecar's own gradients
     std::vector<layer_config>     layers;   // composite order: index 0 = bottom
     // Graph layers overlaid on the viewport, by name; each starts as its @view
     // gives (spec B.10: hidden without one). Only a choice that differs is
@@ -152,6 +183,15 @@ struct project_config {
     // sidecar defines. Loaded once from `dir`; empty if it has no catalog.
     static void load_builtin_tilesets(std::string const& dir);
     static std::vector<tileset_config> const& builtin_tilesets();
+
+    // The sidecar's gradient of that name, else the built-in one (any case);
+    // nullptr if neither has it.
+    ramp_config const* find_ramp(std::string const& name) const;
+    static std::vector<ramp_config> const& builtin_ramps();
+    // The gradient a grid of number is coloured on (spec B.8), in every mode:
+    // its ramp, else heat ("none" or an unknown name: nullptr, a colour per
+    // value).
+    ramp_config const* layer_ramp(layer_config const& lc) const;
 
     static std::string json_path(std::string const& ls_path);
 };

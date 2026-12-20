@@ -48,7 +48,7 @@ export interface OutlineSymbol {
 
 // A tool directive (`// @key=value`, spec Appendix B), attached to its target.
 export interface Directive {
-    key: 'seed' | 'name' | 'color' | 'speed' | 'hold' | 'view' | 'tileset' | 'preview' | 'expect' | 'param' | string;
+    key: 'seed' | 'name' | 'color' | 'speed' | 'hold' | 'view' | 'tileset' | 'preview' | 'entry' | 'expect' | 'param' | string;
     value: string;   // as written
     loc: Location;
     target: {

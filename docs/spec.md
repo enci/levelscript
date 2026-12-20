@@ -2,7 +2,7 @@
 
 **Status**: Draft 0.22.0
 **File extension**: `.lvs`
-**CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to `main` and `--seed` to the root file's `@seed` directive, both tool conventions; section 6, Appendix B)
+**CLI**: `levelscript [--seed N] [--entry name] [--param name=value ...] <file.lvs>` (`--entry` defaults to the root file's `@entry` directive, else `main`, and `--seed` to its `@seed` directive, all tool conventions; section 6, Appendix B)
 **Embedding**: namespace `ls::` (see Appendix A)
 **Scope**: Core language semantics for grid-based procedural generation.
 
@@ -1146,7 +1146,7 @@ Statements execute top to bottom.
 
 **Entries.** The embedder names the entry when it starts a run (Appendix A). Any sequence can be the entry, if each of its parameters has a default (section 5.14); the language designates none. A run first binds the params (section 4.2), then applies the entry exactly as `once S` (section 6.10) to a 0 x 0 stack: one iteration of its body, with every parameter taking its default. Applying the entry involves no guard and no stability check, and draws only where a default calls `random`. A rule is not an entry; to run a single rule, apply it from a sequence.
 
-The tools (the `levelscript` CLI and `levelscript-debugger`) run the sequence named `main` unless told otherwise. That is a tool convention, not part of the language: `main` is an ordinary sequence name, and the embedding API always takes an explicit entry. The tools also read directive comments (Appendix B), such as a default seed and a statement's animation pace.
+The tools (the `levelscript` CLI, `levelscript-debugger` and the web lab) run the sequence the root file's `@entry` directive names (B.12), else the sequence named `main`, unless told otherwise. That is a tool convention, not part of the language: `main` is an ordinary sequence name, and the embedding API always takes an explicit entry. The tools also read directive comments (Appendix B), such as a default seed and a statement's animation pace.
 
 **Grammar:**
 ```
@@ -2133,6 +2133,7 @@ Each warning is formatted like a diagnostic, labelled with its module and positi
 | `bool is_empty(int x, int y)` | True iff the cell is empty; also true out of range or on an invalid grid. |
 | `bool has(int x, int y, int mask)` | True iff the stored mask overlaps `mask` (section 4.1) - the test that stays correct for a union cell. `false` for number layers. |
 | `std::string valueName(int mask)` | Name of a single-bit value mask (`""` if `mask` is not exactly one value bit, or for number layers). |
+| `std::string tagName()` | Name of the layer's tagset (`""` for number layers or an invalid grid). |
 
 ### `graph` - one graph layer of a generated level
 
@@ -2219,11 +2220,13 @@ The same key twice on one target is a warning, and the last one applies. `@expec
 | `@hold` | a `statement` | `INTEGER` | frames its result stays on screen while playing (B.6) |
 | `@view` | a `layer_entry` | `IDENT` | how the tools first draw the grid (B.8) or the graph (B.10) |
 | `@tileset` | a grid `layer_entry` | `IDENT` | the tileset its `tiles` view draws from (B.8) |
+| `@ramp` | a `grid of number` `layer_entry` | `IDENT` | the gradient its values are coloured on, in any view (B.8) |
 | `@preview` | the file | `IDENT` | the tools' starting view, flat or a 3D stack (B.11) |
+| `@entry` | the file | `IDENT` | the sequence the tools run by default (B.12) |
 | `@expect` | the file | `TEXT` | a test expectation; repeatable (B.7) |
 | `@param` | the file | `TEXT`: `IDENT '=' '-'? INTEGER` | a param value for test runs (B.7) |
 
-A `named_mask`, a rule, and a pattern cell are not targets. A `layer_entry`, grid or graph, starts at its name. `@tileset` on a graph is a warning, and is ignored.
+A `named_mask`, a rule, and a pattern cell are not targets. A `layer_entry`, grid or graph, starts at its name. `@tileset` or `@ramp` on a graph is a warning, and is ignored; so is `@ramp` on a grid of tags.
 
 ### B.3 `@seed`
 
@@ -2324,7 +2327,7 @@ In the `grid` form, `CELL` is a value name, `.` for an empty cell, or a number i
 params { difficulty: number = 0 }
 ```
 
-### B.8 `@view` and `@tileset`
+### B.8 `@view`, `@tileset` and `@ramp`
 
 `@view` sets how the tools draw a grid when a program is opened. The tools draw the views that colour whole cells (`fill`, `ramp`, `tiles`) first, then the marks (`corner`, `shape`, `text`), then the `border` lines, so a mark is never covered by a square. Within each group, grids are drawn in declaration order, the first at the bottom. The view is chosen before the run starts and does not depend on what the grid holds, so it stays the same while the debugger plays. A tool may let the user change a grid's view for a session; the directive sets only the starting view.
 
@@ -2335,13 +2338,15 @@ params { difficulty: number = 0 }
 | `corner` | a small triangle in a corner of each cell; each `corner` grid takes the next corner, so up to four stay visible together |
 | `text` | the value written in each cell: the number in a `grid of number`, else the start of the value's name (not its `@name`) |
 | `border` | a line between neighbouring cells that hold different values, and nothing inside them |
-| `ramp` | each cell of a `grid of number` as a square, coloured on a gradient from the lowest value the grid has held so far in the run to the highest |
+| `ramp` | `fill` on the grid's `@ramp`, else on the tool's default gradient: for a `grid of number` |
 | `tiles` | each cell as a tile from the grid's `@tileset` |
 | `hidden` | nothing, until the user shows the grid |
 
-Text needs room: where the cells are too small to read it, a tool leaves a `text` grid out and says so, rather than drawing it in another view. The `ramp` range only widens, so a field written in one operation, such as `noise`, keeps its colours for the rest of the run.
+Text needs room: where the cells are too small to read it, a tool leaves a `text` grid out and says so, rather than drawing it in another view.
 
-Without `@view`, a `grid of number` is drawn as `ramp`; of the other grids, the first is drawn as `fill` and every other as `shape`. In a `grid of number` under `fill`, each value has a colour of its own, as a tag value does.
+Without `@view`, a `grid of number` is drawn as `ramp`; of the other grids, the first is drawn as `fill` and every other as `shape`. In a `grid of number` under `fill`, `shape`, `corner` or `text` without `@ramp`, each value has a colour of its own, as a tag value does.
+
+`@ramp` names the gradient a `grid of number` is coloured on, in each view that colours a cell by its value: `fill`, `shape`, `corner` and `text`. A value is placed on the gradient from the lowest value the grid has held so far in the run, at its start, to the highest, at its end. The range only widens, so a field written in one operation, such as `noise`, keeps its colours for the rest of the run. Like a tileset, a gradient is a tool setting, kept by the tool under a name: the tools offer at least `heat` (blue, cyan, yellow, red), which is also the default gradient of `ramp`, `grey` (dark to light) and `viridis` (purple, teal, yellow), and a user may add their own. A grid may have a `@ramp` under a view that does not use it, `tiles` or `border`, for the user to switch to. A tool that knows no gradient of the given name colours each value on its own and says so; that is the tool's notice, not a directive warning.
 
 `@tileset` names the tileset a `tiles` view draws from. A tileset is a tool setting, not part of the program: an image, a tile size, and the tile of each tag value, kept by the tool under a name. The program names it and never refers to a file. A grid may have a `@tileset` without `@view=tiles`, for the user to switch to. A tileset's tiles may be larger than a cell, such as characters drawn over a sheet of terrain: such a tileset also gives the size of a cell in its image, and each tile is drawn at that scale, bottom-centred on its cell, over the cells above and beside it. A tileset may also start partway into its image, so one region of a mixed atlas, such as tall sprites below small ones, is a tileset of its own; its tiles are numbered from that origin.
 
@@ -2350,6 +2355,7 @@ It is a warning, and the grid is drawn as `fill`, when `ramp` is set on a tag gr
 ```ls
 layers {
     zones: grid of number    // @view=border
+    dist:  grid of number    // @view=corner @ramp=viridis
     level: grid of geometry  // @view=tiles @tileset=dungeon
     roles: grid of role      // @view=corner
     items: grid of items     // @view=shape
@@ -2357,7 +2363,7 @@ layers {
 }
 ```
 
-Here the dungeon is drawn in tiles with the room borders on top, each cell's role as a corner mark and the items as markers. The working grid `algo` stays hidden until the user shows it.
+Here the dungeon is drawn in tiles with the room borders on top, each cell's distance and role as corner marks, the distance on a purple-to-yellow gradient, and the items as markers. The working grid `algo` stays hidden until the user shows it.
 
 ### B.9 `@color`
 
@@ -2402,3 +2408,19 @@ layers {
 ```
 
 Without `@preview`, a tool opens in `flat`. The user may switch for a session; the directive sets only the starting view. A tool without a stack view ignores `@preview=stack` and opens in `flat`, without a warning: like a tileset (B.8), what a tool can draw is the tool's, not the program's.
+
+### B.12 `@entry`
+
+When the invocation names no entry, the tools run the sequence the root file's `@entry` names; without `@entry`, the one named `main` (section 6). An invocation names an entry through the CLI's `--entry` or the debugger's Entry box, and an explicit entry always wins. It is a file key (B.2). A name that is no sequence of the closure is a warning, and the directive is ignored. The embedding API always takes an explicit entry and never reads `@entry`.
+
+`@entry` lets a file that uses another run its own sequence, even when the used file declares `main`, since names are unique across the closure and the root cannot declare a second `main` (section 2.6):
+
+```ls
+// @entry=main_decorated
+use "roguelike.lvs"
+
+sequence main_decorated {
+    once main   // the used file's level
+    // ... decorate it
+}
+```
