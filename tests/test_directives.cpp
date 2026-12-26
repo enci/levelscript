@@ -156,7 +156,7 @@ TEST_CASE("directives: @view and @tileset attach to grids") {
     CHECK(d.find("view", directive_target::layer, "", "algo")->value == "hidden");
     CHECK(read("layers {\n g: grid of number // @view=text\n}\n").warnings.all.empty());
     CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t // @view=dots\n}\n"),
-                "'@view' takes fill, shape, corner, text, border, ramp, tiles or hidden, got 'dots'"));
+                "'@view' takes fill, shape, corner, text, border, tiles or hidden, got 'dots'"));
     CHECK(warns(read("tag t {\n a // @view=fill\n}\n"), "needs a grid"));
     CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t\n h: grid of t\n}\n"
                      "sequence main {\n resize(2, 2) // @view=fill\n}\n"), "needs a grid"));
@@ -186,7 +186,7 @@ TEST_CASE("directives: @view attaches to graphs") {
                 "'@tileset' is for a grid, and 'm' is a graph"));
     // and a grid none of a graph's
     CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t // @view=nodes\n}\n"),
-                "'@view' takes fill, shape, corner, text, border, ramp, tiles or hidden, got 'nodes'"));
+                "'@view' takes fill, shape, corner, text, border, tiles or hidden, got 'nodes'"));
 }
 
 TEST_CASE("directives: @preview sets the file's starting view") {
@@ -200,13 +200,26 @@ TEST_CASE("directives: @preview sets the file's starting view") {
 }
 
 TEST_CASE("directives: a @view that does not suit its grid warns") {
-    CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t // @view=ramp\n}\n"),
-                "'@view=ramp' is for a grid of number"));
-    CHECK(read("layers {\n g: grid of number // @view=ramp\n}\n").warnings.all.empty());
     CHECK(warns(read("tag t { a }\nlayers {\n g: grid of t // @view=tiles\n}\n"),
                 "'@view=tiles' needs a '@tileset'"));
     // a tileset without the tiles view is kept for the tools to switch to
     CHECK(read("tag t { a }\nlayers {\n g: grid of t // @tileset=s\n}\n").warnings.all.empty());
+}
+
+TEST_CASE("directives: @view=ramp is gone, drawn as fill") {
+    for (char const* type : { "number", "t" }) {
+        auto d = read(std::string("tag t { a }\nlayers {\n g: grid of ") + type + " // @view=ramp\n}\n");
+        CHECK(warns(d, "'@view=ramp' is no view any more"));
+        auto v = d.find("view", directive_target::layer, "", "g");
+        REQUIRE(v);
+        CHECK(v->value == "fill");
+    }
+}
+
+TEST_CASE("directives: @ramp=none gives a grid of number a colour per value") {
+    auto d = read("layers {\n zones: grid of number // @view=fill @ramp=none\n}\n");
+    CHECK(d.warnings.all.empty());
+    CHECK(d.find("ramp", directive_target::layer, "", "zones")->value == "none");
 }
 
 TEST_CASE("directives: @ramp colours a grid of number in any view") {

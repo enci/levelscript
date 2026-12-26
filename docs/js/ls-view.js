@@ -49,8 +49,14 @@
     const i = Math.min(stops.length - 2, Math.floor(f)), k = f - i;
     return 'rgb(' + stops[i].map((v, j) => Math.round(v + (stops[i + 1][j] - v) * k)).join(',') + ')';
   }
-  const VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
-  const rampColor = t => ramp(VIRIDIS, t);
+  // the gradients a grid of number is coloured on (spec B.8 @ramp), as the debugger has them;
+  // without @ramp the site's default, viridis
+  const RAMPS = {
+    heat: [[0, 0, 220], [0, 210, 210], [220, 210, 0], [220, 0, 0]],
+    grey: [[32, 32, 32], [240, 240, 240]],
+    viridis: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]],
+  };
+  const DEFAULT_RAMP = 'viridis';
   // diverge (a tool extra): signed numbers, blue below zero, orange above
   const DIVERGE_NEG = [[16, 42, 38], [33, 110, 170], [120, 200, 255]];
   const DIVERGE_POS = [[16, 42, 38], [220, 120, 50], [255, 220, 120]];
@@ -69,12 +75,12 @@
 
   // ---------- views ----------
   // spec B.8, then the tool extras: inset (a smaller square), faint (a pale fill), diverge (signed numbers)
-  const VIEWS = ['fill', 'shape', 'corner', 'text', 'border', 'ramp', 'tiles', 'hidden'];
+  const VIEWS = ['fill', 'shape', 'corner', 'text', 'border', 'tiles', 'hidden'];
   const EXTRA_VIEWS = ['inset', 'faint', 'diverge'];
   const TEXT_MIN_CELL = 12;   // CSS px: below this a text view is left out (spec B.8)
   const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'ring', 'cross'];
   // squares first, then the marks, then the border lines (spec B.8)
-  const RANK = { fill: 0, ramp: 0, tiles: 0, inset: 0, faint: 0, diverge: 0, corner: 1, shape: 1, text: 1, border: 2 };
+  const RANK = { fill: 0, tiles: 0, inset: 0, faint: 0, diverge: 0, corner: 1, shape: 1, text: 1, border: 2 };
   const isEmpty = (layer, cell) => layer.isNumber ? cell === null : cell.length === 0;
 
   // A marker of radius r at (cx, cy), filled with the current fillStyle; k: device px per CSS px
@@ -294,7 +300,7 @@
       const dirs = (insp && insp.directives) || [];
       const prevViews = this.dirViews || {}, prevPreview = this.dirPreview;
       this.speeds = {}; this.holds = {}; this.dirColors = {}; this.colorKey = {};
-      this.dirViews = {}; this.tilesets = {}; this.dirPreview = '';
+      this.dirViews = {}; this.tilesets = {}; this.dirRamps = {}; this.dirPreview = '';
       dirs.forEach(d => {
         const t = d.target;
         // a value's @name, per tagset: two tagsets may both have a D, one a door, one a decoration
@@ -304,6 +310,7 @@
         if (d.key === 'hold') this.holds[t.owner + '#' + t.index] = +d.value;
         if (d.key === 'view') this.dirViews[t.name] = d.value;
         if (d.key === 'tileset') this.tilesets[t.name] = d.value;
+        if (d.key === 'ramp') this.dirRamps[t.name] = d.value;
         if (d.key === 'preview') this.dirPreview = d.value;
       });
       Object.keys(this.userViews).forEach(n => { if (this.dirViews[n] !== prevViews[n]) delete this.userViews[n]; });
@@ -356,8 +363,9 @@
     canTile(layer) { return layer.isNumber && !!this.tilesets[layer.name]; }
     // the starting view: the host's, else @view, else fill for the first layer and shape for the rest
     baseView(layer, i) {
-      let v = this.o.views[layer.name] || this.dirViews[layer.name] || (i === 0 ? 'fill' : 'shape');
-      if ((v === 'ramp' || v === 'diverge') && !layer.isNumber) v = 'fill';
+      let v = this.o.views[layer.name] || this.dirViews[layer.name] || (layer.isNumber || i === 0 ? 'fill' : 'shape');
+      if (v === 'ramp') v = 'fill';   // the view before @ramp: a number grid is on its gradient in every view
+      if (v === 'diverge' && !layer.isNumber) v = 'fill';
       if (v === 'tiles' && !this.canTile(layer)) v = 'fill';
       return v;
     }
@@ -371,11 +379,26 @@
       const slot = (this.slots[tagset] || {})[name];
       return named(key) || (slot !== undefined ? paletteAt(slot) : hashColor(key));
     }
-    color(layer, cell) { return layer.isNumber ? numberColor(cell) : this.tagColor(this.layerTag[layer.name], cell[0]); }
-    // a cell's colour as its view draws it: the ramps by the run's range, everything else color()
+    // a number grid's gradient (spec B.8): its @ramp, else the default; null for @ramp=none or a
+    // name the site does not know, a colour per value
+    rampOf(layer) {
+      if (!layer.isNumber) return null;
+      const name = (this.o.ramps || {})[layer.name] || this.dirRamps[layer.name] || DEFAULT_RAMP;
+      return RAMPS[name.toLowerCase()] || null;
+    }
+    // where a value sits on its gradient: from the lowest value the grid has held in this run to the highest
+    rampT(layer, cell) {
+      const r = this.rampRange[layer.name] || { lo: 0, hi: 0 };
+      return r.hi > r.lo ? (cell - r.lo) / (r.hi - r.lo) : 0.5;
+    }
+    color(layer, cell) {
+      if (!layer.isNumber) return this.tagColor(this.layerTag[layer.name], cell[0]);
+      const stops = this.rampOf(layer);
+      return stops ? ramp(stops, this.rampT(layer, cell)) : numberColor(cell);
+    }
+    // a cell's colour as its view draws it: diverge by the run's range, everything else color()
     viewColor(layer, view, cell) {
       const r = this.rampRange[layer.name] || { lo: 0, hi: 0 };
-      if (view === 'ramp' && layer.isNumber) return rampColor(r.hi > r.lo ? (cell - r.lo) / (r.hi - r.lo) : 0.5);
       if (view === 'diverge' && layer.isNumber) {
         const m = Math.max(1, Math.max(-r.lo, r.hi));
         return cell < 0 ? ramp(DIVERGE_NEG, -cell / m) : ramp(DIVERGE_POS, cell / m);
@@ -508,7 +531,7 @@
           const cell = at(x, y); if (isEmpty(layer, cell)) continue;
           const x0 = ox + x * cs, y0 = oy + y * cs;
           if (ts) { if (cell >= 0 && cell < count) g.drawImage(ts.img, ts.x + (cell % perRow) * ts.w, ts.y + Math.floor(cell / perRow) * ts.h, ts.w, ts.h, x0 + (cs - dw) / 2, y0 + cs - dh, dw, dh); continue; }
-          if (view === 'ramp' || view === 'diverge') { g.fillStyle = this.viewColor(layer, view, cell); g.fillRect(x0, y0, cs, cs); continue; }
+          if (view === 'diverge') { g.fillStyle = this.viewColor(layer, view, cell); g.fillRect(x0, y0, cs, cs); continue; }
           g.fillStyle = this.color(layer, cell);
           if (view === 'shape') drawShape(g, this.shape(layer, cell), x0 + cs / 2, y0 + cs / 2, r, k);
           else if (view === 'corner') {
@@ -592,14 +615,14 @@
         name.textContent = layer.name; name.title = 'Show or hide the layer';
         name.onclick = () => {
           const base = this.baseView(layer, i);
-          this.userViews[layer.name] = view !== 'hidden' ? 'hidden' : base !== 'hidden' ? base : i === 0 ? 'fill' : 'shape';
+          this.userViews[layer.name] = view !== 'hidden' ? 'hidden' : base !== 'hidden' ? base : layer.isNumber || i === 0 ? 'fill' : 'shape';
           redraw();
         };
         const menu = document.createElement('select');
         menu.className = 'chip-view'; menu.title = 'How the layer is drawn';
         menu.setAttribute('aria-label', 'View of ' + layer.name);
         VIEWS.concat(this.o.extras ? EXTRA_VIEWS : [])
-          .filter(v => (v !== 'ramp' && v !== 'diverge' || layer.isNumber) && (v !== 'tiles' || this.canTile(layer)))
+          .filter(v => (v !== 'diverge' || layer.isNumber) && (v !== 'tiles' || this.canTile(layer)))
           .forEach(v => menu.add(new Option(v, v)));
         menu.value = view;
         menu.onchange = () => { this.userViews[layer.name] = menu.value; menu.blur(); redraw(); };

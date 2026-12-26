@@ -2329,33 +2329,35 @@ params { difficulty: number = 0 }
 
 ### B.8 `@view`, `@tileset` and `@ramp`
 
-`@view` sets how the tools draw a grid when a program is opened. The tools draw the views that colour whole cells (`fill`, `ramp`, `tiles`) first, then the marks (`corner`, `shape`, `text`), then the `border` lines, so a mark is never covered by a square. Within each group, grids are drawn in declaration order, the first at the bottom. The view is chosen before the run starts and does not depend on what the grid holds, so it stays the same while the debugger plays. A tool may let the user change a grid's view for a session; the directive sets only the starting view.
+`@view` sets how the tools draw a grid when a program is opened: its shape, while `@ramp` sets the colours of a `grid of number`. The tools draw the views that colour whole cells (`fill`, `tiles`) first, then the marks (`corner`, `shape`, `text`), then the `border` lines, so a mark is never covered by a square. Within each group, grids are drawn in declaration order, the first at the bottom. The view is chosen before the run starts and does not depend on what the grid holds, so it stays the same while the debugger plays. A tool may let the user change a grid's view for a session; the directive sets only the starting view.
 
 | view | draws |
 |---|---|
 | `fill` | each cell as a square in its value's colour |
-| `shape` | a marker in each cell: a shape and a colour per value |
+| `shape` | a marker in each cell: a shape per value, in its value's colour |
 | `corner` | a small triangle in a corner of each cell; each `corner` grid takes the next corner, so up to four stay visible together |
 | `text` | the value written in each cell: the number in a `grid of number`, else the start of the value's name (not its `@name`) |
 | `border` | a line between neighbouring cells that hold different values, and nothing inside them |
-| `ramp` | `fill` on the grid's `@ramp`, else on the tool's default gradient: for a `grid of number` |
 | `tiles` | each cell as a tile from the grid's `@tileset` |
 | `hidden` | nothing, until the user shows the grid |
 
 Text needs room: where the cells are too small to read it, a tool leaves a `text` grid out and says so, rather than drawing it in another view.
 
-Without `@view`, a `grid of number` is drawn as `ramp`; of the other grids, the first is drawn as `fill` and every other as `shape`. In a `grid of number` under `fill`, `shape`, `corner` or `text` without `@ramp`, each value has a colour of its own, as a tag value does.
+Without `@view`, a `grid of number` is drawn as `fill`; of the other grids, the first is drawn as `fill` and every other as `shape`.
 
-`@ramp` names the gradient a `grid of number` is coloured on, in each view that colours a cell by its value: `fill`, `shape`, `corner` and `text`. A value is placed on the gradient from the lowest value the grid has held so far in the run, at its start, to the highest, at its end. The range only widens, so a field written in one operation, such as `noise`, keeps its colours for the rest of the run. Like a tileset, a gradient is a tool setting, kept by the tool under a name: the tools offer at least `heat` (blue, cyan, yellow, red), which is also the default gradient of `ramp`, `grey` (dark to light) and `viridis` (purple, teal, yellow), and a user may add their own. A grid may have a `@ramp` under a view that does not use it, `tiles` or `border`, for the user to switch to. A tool that knows no gradient of the given name colours each value on its own and says so; that is the tool's notice, not a directive warning.
+A value's colour is its tag value's (B.9) in a tag grid. In a `grid of number` it is the value's place on a gradient: the grid's `@ramp`, else the tool's default gradient. `@ramp=none` gives each value a colour of its own instead, as a tag value has, for numbers that are ids rather than amounts, such as the zones of a partition. `@view=ramp`, the view that once coloured a `grid of number` on its gradient, is a warning, and the grid is drawn as `fill`.
+
+`@ramp` names the gradient a `grid of number` is coloured on, in each view that colours a cell by its value: `fill`, `shape`, `corner` and `text`; `none` names no gradient. A value is placed on the gradient from the lowest value the grid has held so far in the run, at its start, to the highest, at its end. The range only widens, so a field written in one operation, such as `noise`, keeps its colours for the rest of the run. Like a tileset, a gradient is a tool setting, kept by the tool under a name: the tools offer at least `heat` (blue, cyan, yellow, red), `grey` (dark to light) and `viridis` (purple, teal, yellow), and a user may add their own. A grid may have a `@ramp` under a view that does not use it, `tiles` or `border`, for the user to switch to. A tool that knows no gradient of the given name colours each value on its own and says so; that is the tool's notice, not a directive warning.
 
 `@tileset` names the tileset a `tiles` view draws from. A tileset is a tool setting, not part of the program: an image, a tile size, and the tile of each tag value, kept by the tool under a name. The program names it and never refers to a file. A grid may have a `@tileset` without `@view=tiles`, for the user to switch to. A tileset's tiles may be larger than a cell, such as characters drawn over a sheet of terrain: such a tileset also gives the size of a cell in its image, and each tile is drawn at that scale, bottom-centred on its cell, over the cells above and beside it. A tileset may also start partway into its image, so one region of a mixed atlas, such as tall sprites below small ones, is a tileset of its own; its tiles are numbered from that origin.
 
-It is a warning, and the grid is drawn as `fill`, when `ramp` is set on a tag grid, or `tiles` on a grid without `@tileset`. A tool that knows no tileset of the given name draws the grid as `fill` and says so; that is the tool's notice, not a directive warning, since each tool keeps its own tilesets.
+It is a warning, and the grid is drawn as `fill`, when `tiles` is set on a grid without `@tileset`. A tool that knows no tileset of the given name draws the grid as `fill` and says so; that is the tool's notice, not a directive warning, since each tool keeps its own tilesets.
 
 ```ls
 layers {
-    zones: grid of number    // @view=border
+    zones: grid of number    // @view=border @ramp=none
     dist:  grid of number    // @view=corner @ramp=viridis
+    depth: grid of number    // on the tool's default gradient, as fill
     level: grid of geometry  // @view=tiles @tileset=dungeon
     roles: grid of role      // @view=corner
     items: grid of items     // @view=shape

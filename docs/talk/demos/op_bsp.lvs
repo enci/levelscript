@@ -1,4 +1,4 @@
-layers { zones: grid of number }
+layers { zones: grid of number }   // @ramp=none
 sequence main {
     resize(32, 24)
     bsp(into=zones, min=4, max=10)

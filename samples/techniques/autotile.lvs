@@ -8,7 +8,7 @@
 tag terrain { rock, water, sand }
 layers {
     land:  grid of terrain   // @view=fill
-    tiles: grid of number    // @view=text
+    tiles: grid of number    // @view=text @ramp=none
 }
 
 // Tile `solid` in `src` by which of its sides are open, into tile ids

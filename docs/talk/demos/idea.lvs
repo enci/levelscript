@@ -2,7 +2,7 @@
 tag geo { W, F, D }
 
 layers {
-    zones: grid of number
+    zones: grid of number   // @ramp=none
     level: grid of geo      // @view=fill
     rooms:   graph of level(nodes=F, edges=D)
 }

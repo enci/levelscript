@@ -1,7 +1,7 @@
 tag mark { site }
 layers {
     marks: grid of mark
-    zones: grid of number
+    zones: grid of number   // @ramp=none
 }
 sequence main {
     resize(32, 24)

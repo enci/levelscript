@@ -682,7 +682,7 @@ See also: symmetry, rule
 
 ## sequence
 
-A named list of statements, run top to bottom. Tools run the sequence called `main`.
+A named list of statements, run top to bottom. Tools run the sequence called `main`, or the one the file names with `// @entry=name`.
 
 Sequences can call other sequences with `once` (one run) or `settle` (repeat until nothing changes), which makes them the way to build reusable steps.
 

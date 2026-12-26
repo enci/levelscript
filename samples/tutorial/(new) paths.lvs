@@ -15,7 +15,7 @@ tag terrain {
 }
 
 layers {
-    elevation: grid of number    // @view=ramp
+    elevation: grid of number
     land:      grid of terrain   // @view=fill
 }
 

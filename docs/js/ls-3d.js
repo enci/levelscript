@@ -8,7 +8,8 @@
 // read on one layer feeds a write on another; a node variable (state.bindings) gets a beam from
 // its site up to the node it bound, a halo and its ?name. New edges grow once the write is in.
 // Tag values stand as tall as their name says (walls full height, doors half, the rest flat
-// tiles); a layer drawn as shapes stands as small blocks; a ramp is a height map.
+// tiles); a layer drawn as shapes stands as small blocks; a grid of number filled on its gradient
+// (its @ramp) is a height map.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 
@@ -229,11 +230,13 @@ export class Stack3D {
     const V = this.view, v = e.view;
     if (layer.isNumber ? cell === null : !cell.length) return null;
     if (layer.isNumber) {
-      if (v === 'ramp' || v === 'diverge') {
+      if (v === 'diverge') {
         const r = V.rampRange[layer.name] || { lo: 0, hi: 0 };
-        const t = v === 'ramp' ? (r.hi > r.lo ? (cell - r.lo) / (r.hi - r.lo) : 0.5) : Math.abs(cell) / Math.max(1, Math.max(-r.lo, r.hi));
+        const t = Math.abs(cell) / Math.max(1, Math.max(-r.lo, r.hi));
         return { col: new THREE.Color(V.viewColor(layer, v, cell)), h: 0.12 + 1.3 * t, xz: 1 };
       }
+      if (v === 'fill' && V.rampOf(layer))
+        return { col: new THREE.Color(V.color(layer, cell)), h: 0.12 + 1.3 * V.rampT(layer, cell), xz: 1 };
       return { col: new THREE.Color(V.color(layer, cell)).lerp(backdrop(), v === 'faint' ? 0.75 : 0.5), h: FLAT, xz: 1 };
     }
     const name = cell[0], shown = V.displayName(V.layerTag[layer.name], name) || '';

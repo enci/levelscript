@@ -15,9 +15,9 @@ tag sites { site }
 // A number grid starts empty like any other, and empty is not '0': '0' is a
 // value a cell may store. '.' still matches an empty cell.
 layers {
-    bsp_zones: grid of number       // @view=fill
-    noise_zones : grid of number
-    voronoi_zones: grid of number   // @view=fill
+    bsp_zones: grid of number       // @view=fill @ramp=none
+    noise_zones : grid of number    // @ramp=none
+    voronoi_zones: grid of number   // @view=fill @ramp=none
     voronoi_sites: grid of sites    // @view=shape
     level: grid of geometry         // @view=fill
 }
