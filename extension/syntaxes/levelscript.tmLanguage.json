@@ -117,7 +117,7 @@
     },
     "builtin": {
       "name": "support.function.builtin.levelscript",
-      "match": "\\b(if|min|max|abs|clamp|mod|random|distance|neighbors|adjacent|reachable|some|count|farthest|nodes|edges|resize|upscale|trim|mirror|clear|pad|path|bsp|voronoi|noise)\\b(?=\\s*\\()"
+      "match": "\\b(if|min|max|abs|clamp|mod|random|distance|neighbors|adjacent|reachable|contact|some|count|farthest|nodes|edges|resize|upscale|trim|mirror|clear|pad|path|bsp|voronoi|noise)\\b(?=\\s*\\()"
     },
     "wildcard": {
       "patterns": [

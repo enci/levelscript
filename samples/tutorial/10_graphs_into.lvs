@@ -9,35 +9,17 @@ params {
     min_zone_size: number = 80
 }
 
-rule merge_hubs {
+rule merge {
     zone_graph {?a -- ?b}
-    when(a.degree >=  5)
     => { all
         a.zones = (a.value)
         b.zones = (a.value)
     }
 }
 
-rule merge_paths {
-    zone_graph {
-        ?a -- ?b
-        ?b -- ?c
-        ?c -- ?d
-    }
-    when(!adjacent(a, d) && !adjacent(a, c) && !adjacent(b, d)
-        && (a.size < min_zone_size) && (b.size < min_zone_size) && (c.size < min_zone_size) && (d.size < min_zone_size))
-    => { all
-        a.zones = (a.value)
-        b.zones = (a.value)
-        c.zones = (a.value)
-        d.zones = (a.value)
-    }
-}
 
 sequence main {
     resize(40, 30)
     bsp(into=zones, min=5, max=12)  // @hold=10
-    //settle merge_hubs
-
-    settle merge_paths
+    everywhere merge
 }

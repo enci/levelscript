@@ -132,6 +132,7 @@ long long machine::eval(int idx, int x, int y) {
     case ce_kind::neighbors_:
     case ce_kind::adjacent_:
     case ce_kind::reachable_:
+    case ce_kind::contact_:
     case ce_kind::value_:
     case ce_kind::count_:
     case ce_kind::some_:
@@ -332,6 +333,12 @@ long long machine::eval_graph(compiled_expr const& e, int x, int y) {
         else if (e.val >= 0)
             k = selection(e.ref, (int)e.val, per_node::neighbors)[n];
         return e.kind == ce_kind::adjacent_ ? k > 0 : k;
+    }
+    case ce_kind::contact_: {   // 0 for the node itself and for nodes not adjacent
+        auto const& adj = g.adj[n];
+        auto it = std::lower_bound(adj.begin(), adj.end(), (int)target);
+        if (target < 0 || it == adj.end() || *it != (int)target) return 0;
+        return g.contact[n][(size_t)(it - adj.begin())];
     }
     default: {   // distance, reachable: unreachable is graph_unreachable
         int d = target >= 0 ? distances_to(e.ref, (int)target)[n]

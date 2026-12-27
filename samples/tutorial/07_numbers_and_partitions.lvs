@@ -1,14 +1,14 @@
 // Partitions and numbers.
 // A 'grid of number' holds integers instead of tag values. 
-// LevelScript provides builtin functions that write into regions (partitions)
-// of the level.
+// LevelScript provides built-in operations that fill a number grid. The first
+// two split the level into regions (partitions) and write an id per region, the
+// other two write a quantity per cell.
 // - 'bsp' recursively splits the level into rectangles
+// - 'voronoi' gives every cell the id of its nearest site
+// - 'distance' counts the steps to the nearest site
 // - 'noise' assigns numeric values using Perlin noise
-// - 'voronoi' assigns equidistant regions to a set of tags
-// You can build your levels on top of these partitions, as rules
+// You can build your levels on top of these numbers, as rules
 // match those numbers like any other cell value.
-
-tag geometry { wall floor }
 
 tag sites { site }                  
 
@@ -16,15 +16,15 @@ tag sites { site }
 // value a cell may store. '.' still matches an empty cell.
 layers {
     bsp_zones: grid of number       // @view=fill @ramp=none
-    noise_zones : grid of number    // @ramp=none
+    noise_zones : grid of number    // @view=fill @ramp=viridis
     voronoi_zones: grid of number   // @view=fill @ramp=none
+    site_distance: grid of number   // @view=fill @ramp=viridis
     voronoi_sites: grid of sites    // @view=shape
-    level: grid of geometry         // @view=fill
 }
 
 // Operations are the built-in statements that are not rules. 'bsp' takes
 // named arguments: the grid to write into, and the smallest and largest side
-// a rectangle may have. Every cell of 'zones' gets the id of its rectangle.
+// a rectangle may have. Every cell of 'bsp_zones' gets the id of its rectangle.
 sequence main {
     resize(40, 30)                                          // @hold=30
 
@@ -35,6 +35,12 @@ sequence main {
     // every cells gets an id 
     scatter(8) { voronoi_sites[.] => voronoi_sites[site] }
     voronoi(sites=site, into=voronoi_zones)                 // @hold=30
+
+    // Distance uses the same sites, but asks how far the nearest one is
+    // instead of which one it is. The sites themselves are 0. Steps only go
+    // through cells that are not empty in every layer; here the partitions
+    // above have already filled them all.
+    distance(from=site, into=site_distance)                 // @hold=30
 
     // Noise 
     noise(into=noise_zones, lo=1, hi=10, scale=10)           // @hold=30

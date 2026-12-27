@@ -607,7 +607,7 @@ std::string inspect_json(std::string const& source, std::string const& name,
     // completion vocabulary — kept in sync with the sema tables by the tests
     o += "],\"ops\":[\"resize\",\"upscale\",\"trim\",\"mirror\",\"pad\",\"path\",\"bsp\",\"voronoi\",\"noise\",\"distance\",\"clear\"]";
     o += ",\"builtins\":[\"if\",\"min\",\"max\",\"abs\",\"clamp\",\"mod\",\"random\"]";
-    o += ",\"graph_functions\":[\"distance\",\"neighbors\",\"adjacent\",\"reachable\","
+    o += ",\"graph_functions\":[\"distance\",\"neighbors\",\"adjacent\",\"reachable\",\"contact\","
          "\"some\",\"count\",\"farthest\",\"nodes\",\"edges\"]";
     o += ",\"node_attributes\":[\"degree\",\"size\",\"value\"]";
     o += "}}";

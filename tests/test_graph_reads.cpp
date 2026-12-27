@@ -302,3 +302,102 @@ TEST_CASE("path over a graph: ties break by seed, reproducibly, on a shortest ro
     CHECK(via_right);
     CHECK(via_left);
 }
+
+namespace {
+// contact(a, b) as an expression cell's value, for two bound nodes: written
+// into every cell of a, for the b holding the Boss.
+std::string contact_to_boss(std::string const& decls, std::string const& source,
+                            std::vector<std::string> const& rows,
+                            std::vector<std::string> const& boss) {
+    return show(generate(stamped(decls, source, rows, stamp("rooms", boss) +
+        "\n    everywhere { map { ?a ?b } when (some(b, rooms[Boss])) "
+        "=> a.marks = (contact(a, b)) }")), "marks");
+}
+
+const std::string zoned = R"(
+tag room { Boss }
+layers {
+    zones: grid of number
+    rooms: grid of room
+    marks: grid of number
+    map:   graph of zones
+}
+)";
+}  // namespace
+
+TEST_CASE("graph reads: contact counts the sides two touching nodes share") {
+    // 1 and 2 share four sides, one of them horizontal; 3 meets 2 on two
+    // sides and 1 not at all
+    std::vector<std::string> rows = {"1 1 2 2", "1 1 2 2", "1 1 1 2", ". . 3 3"};
+    CHECK(contact_to_boss(zoned, "zones", rows, {". . . Boss", ". . . .", ". . . .", ". . . ."})
+          == "44../44../444./..11");
+    // the other way round, the same 4
+    CHECK(contact_to_boss(zoned, "zones", rows, {"Boss . . .", ". . . .", ". . . .", ". . . ."})
+          == "..44/..44/...4/..11");
+    // diagonal contact and contact across an empty cell are none
+    CHECK(contact_to_boss(zoned, "zones", {"1 . 3", ". 2 ."}, {"Boss . .", ". . ."}) == "..0/.0.");
+}
+
+TEST_CASE("graph reads: contact counts the connector cells joining two nodes") {
+    auto to_first = [](std::vector<std::string> const& rows) {
+        std::vector<std::string> boss;
+        for (size_t y = 0; y < rows.size(); ++y) {
+            std::string r;
+            for (size_t x = 0; x < (rows[y].size() + 1) / 2; ++x)
+                r += std::string(x ? " " : "") + (x == 0 && y == 0 ? "Boss" : ".");
+            boss.push_back(r);
+        }
+        return contact_to_boss(dungeon, "level", rows, boss);
+    };
+    CHECK(to_first({"R H R"}) == "..1");                       // a door
+    CHECK(to_first({"R H R", "R W R", "R H R"}) == "..2/..2/..2");   // two doors add up
+    CHECK(to_first({"R H H H H R"}) == ".....4");              // a hall, whole
+    CHECK(to_first({"R H R H R"}) == "..1.0");                 // two steps away
+    CHECK(to_first({"R H W R"}) == "...0");                    // a dead-end hall
+    CHECK(to_first({"R H R", "W H W", "W R W"}) == "..2/.../.2.");   // shared: whole for each pair
+}
+
+TEST_CASE("graph reads: contact is symmetric and positive exactly when adjacent") {
+    // random grids: any pair breaking either property marks its node
+    std::string tags = dungeon + "sequence main { resize(12, 12)\n"
+        "    everywhere { level[.] => { any level[R] level[H] level[W] } }\n"
+        "    everywhere { map { ?a ?b } when (contact(a, b) != contact(b, a) || "
+        "(contact(a, b) > 0 && !adjacent(a, b)) || (contact(a, b) == 0 && adjacent(a, b))) => a.marks = 1 }\n"
+        "    everywhere { map { ?a -- ?b } => a.depth = 1 } }";
+    std::string nums = zoned + "sequence main { resize(12, 12)\n"
+        "    everywhere { zones[.] => zones[(random(0, 3))] }\n"
+        "    everywhere { map { ?a ?b } when (contact(a, b) != contact(b, a) || "
+        "(contact(a, b) > 0 && !adjacent(a, b)) || (contact(a, b) == 0 && adjacent(a, b))) => a.marks = 1 } }";
+    for (uint64_t seed = 1; seed <= 20; ++seed) {
+        INFO("seed " << seed);
+        CHECK(show(generate(tags, seed), "marks").find('1') == std::string::npos);
+        CHECK(show(generate(nums, seed), "marks").find('1') == std::string::npos);
+    }
+    CHECK(show(generate(tags, 1), "depth").find('1') != std::string::npos);   // some are adjacent
+    // so symmetry=none may swap its nodes
+    compile_result r(dungeon + "rule r<symmetry=none> { map { ?a -- ?b } when (contact(a, b) > 2) "
+                               "=> { all a.rooms = Boss b.rooms = Boss } }");
+    INFO(r.diags.format_all());
+    REQUIRE(r.ok);
+    CHECK(r.prog.rules[0].pairs[0].symmetries.size() == 1);
+    // a node and itself
+    CHECK(run_abc("", "everywhere { map { ?n } when (contact(n, n) == 0) => n.rooms = Boss }", "rooms")
+          == "BB.BB.B/BB.BB..");
+}
+
+TEST_CASE("graph reads: contact takes two nodes of one graph") {
+    // check 53
+    auto guard = [](std::string const& g) {
+        return compile_result(dungeon + "rule r { map[?a ?b] when (" + g + ") => level[* W] }");
+    };
+    CHECK(guard("contact(a, b) > 1").ok);
+    CHECK(guard("contact(a, rooms[Boss]) > 1").has_error("takes two nodes, not a selector"));
+    CHECK(guard("contact(rooms[Boss], a) > 1").has_error("takes a node first, e.g. contact(a, b)"));
+    CHECK(guard("contact(a, 3) > 1").has_error("the target of 'contact' is a node, e.g."));
+    CHECK_FALSE(guard("contact(a) > 1").ok);
+    CHECK_FALSE(guard("contact(a, b)").ok);   // a number, not a condition
+    CHECK(compile_result("tag algo { R, W }\nlayers { level: grid of algo "
+                         "map: graph of level(nodes=R) m2: graph of level(nodes=W) }\n"
+                         "rule r { map[?a *] m2[* ?b] when (contact(a, b) > 1) => level[* W] }")
+              .has_error("a node of a different graph"));
+}

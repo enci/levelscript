@@ -1,5 +1,6 @@
 #include "graph.hpp"
 #include <algorithm>
+#include <utility>
 
 namespace ls::internal {
 
@@ -56,30 +57,34 @@ graph_data extract_graph(compiled_graph const& g, bool is_number,
         d.values.push_back(value);
     }
 
-    d.adj.resize(d.sizes.size());
-    auto link = [&](int a, int b) {
+    // Per node, (neighbour, contact) links; several to one neighbour add up below.
+    std::vector<std::vector<std::pair<int, int>>> links(d.sizes.size());
+    auto link = [&](int a, int b, int contact) {
         if (a == b) return;
-        d.adj[(size_t)a].push_back(b);
-        d.adj[(size_t)b].push_back(a);
+        links[(size_t)a].push_back({b, contact});
+        links[(size_t)b].push_back({a, contact});
     };
-    // Direct contact between two regions.
+    // Direct contact between two regions: one per shared cell side.
     for (size_t i = 0; i < n; ++i)
         if (d.node_of[i] >= 0)
             neighbours(i, [&](size_t j) {
-                if (j > i && d.node_of[j] >= 0) link(d.node_of[i], d.node_of[j]);
+                if (j > i && d.node_of[j] >= 0) link(d.node_of[i], d.node_of[j], 1);
             });
-    // Each connector region joins every pair of the nodes it touches.
+    // Each connector region joins every pair of the nodes it touches, by all
+    // of its cells.
     if (g.edges != 0) {
         std::vector<char> seen(n, 0);
         std::vector<int> touched;
         for (size_t i = 0; i < n; ++i) {
             if (seen[i] || !is_connector(i)) continue;
             touched.clear();
+            int region = 0;
             seen[i] = 1;
             stack.push_back(i);
             while (!stack.empty()) {
                 size_t c = stack.back();
                 stack.pop_back();
+                ++region;
                 neighbours(c, [&](size_t j) {
                     if (d.node_of[j] >= 0) touched.push_back(d.node_of[j]);
                     else if (!seen[j] && is_connector(j)) { seen[j] = 1; stack.push_back(j); }
@@ -88,12 +93,20 @@ graph_data extract_graph(compiled_graph const& g, bool is_number,
             std::sort(touched.begin(), touched.end());
             touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
             for (size_t a = 0; a < touched.size(); ++a)
-                for (size_t b = a + 1; b < touched.size(); ++b) link(touched[a], touched[b]);
+                for (size_t b = a + 1; b < touched.size(); ++b) link(touched[a], touched[b], region);
         }
     }
-    for (auto& a : d.adj) {
-        std::sort(a.begin(), a.end());
-        a.erase(std::unique(a.begin(), a.end()), a.end());
+    d.adj.resize(d.sizes.size());
+    d.contact.resize(d.sizes.size());
+    for (size_t i = 0; i < links.size(); ++i) {
+        std::sort(links[i].begin(), links[i].end());
+        for (auto [to, contact] : links[i]) {
+            if (d.adj[i].empty() || d.adj[i].back() != to) {
+                d.adj[i].push_back(to);
+                d.contact[i].push_back(0);
+            }
+            d.contact[i].back() += contact;
+        }
     }
     // Regions as one counting sort of the cells by node, row-major within each.
     d.region_start.assign(d.sizes.size() + 1, 0);

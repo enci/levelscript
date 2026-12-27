@@ -479,7 +479,30 @@ The same as `neighbors(n, t) > 0`.
 when (!adjacent(n, rooms[Start]))
 ```
 
-See also: neighbors, reachable
+See also: neighbors, contact, reachable
+
+## contact
+
+How much joins two nodes: the length of their shared border, or the size of the halls and doors between them.
+
+`a` and `b` are nodes of one graph. The result is `0` when they are not adjacent, and `contact(a, b)` always equals `contact(b, a)`. What is counted follows from the graph:
+
+- **Nodes that touch**, as in a graph of a number grid: the cell sides they share. Along a straight border that is the number of cells on either side of it; at a corner one cell can count twice.
+- **Nodes joined through `edges` cells**: every cell of each connected patch of `edges` cells that touches both. A one-cell door counts 1, two separate doors 2, and a hall its whole area, so a long narrow hall counts more than a short one. A hall joining several rooms counts in full for each pair.
+
+```ls
+// Merge zones that share a long border.
+rule merge<symmetry=none> {
+    areas { ?a -- ?b }
+    when (contact(a, b) >= 6)
+    => { all
+        a.zones = (a.value)
+        b.zones = (a.value)
+    }
+}
+```
+
+See also: adjacent, neighbors, graph
 
 ## reachable
 

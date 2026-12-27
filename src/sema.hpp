@@ -87,6 +87,7 @@ enum class ce_kind {
     neighbors_,
     adjacent_,     // neighbors > 0
     reachable_,    // distance < graph_unreachable
+    contact_,      // how much joins two adjacent nodes; b is always a node
     // quantifiers: val = selector id, tested against the node's own cells
     count_,        // cells of the region the selector matches
     some_,         // count > 0

@@ -12,6 +12,9 @@ struct graph_data {
     std::vector<int>              sizes;     // per node: its region's cell count
     std::vector<int64_t>          values;    // per node: the value of its cells (their union, in a tag grid)
     std::vector<std::vector<int>> adj;       // per node: adjacent nodes, ascending
+    // Parallel to adj: how much joins the two nodes - the cell sides they share
+    // plus the cells of every connector region touching both. Always positive.
+    std::vector<std::vector<int>> contact;
     // Each node's cells, row-major flat indices: node n's are
     // region_cells[region_start[n] .. region_start[n + 1]).
     std::vector<int>              region_start, region_cells;

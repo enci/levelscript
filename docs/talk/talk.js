@@ -74,7 +74,7 @@
 
   // ---------- code highlighting ----------
   const KW = new Set('tag layers grid graph of number rule sequence params where when use any all ordered once scatter everywhere grow settle weight is'.split(' '));
-  const FN = new Set('resize upscale trim mirror pad path bsp voronoi noise distance clear if min max abs clamp mod random neighbors adjacent reachable some count farthest nodes edges'.split(' '));
+  const FN = new Set('resize upscale trim mirror pad path bsp voronoi noise distance clear if min max abs clamp mod random neighbors adjacent reachable contact some count farthest nodes edges'.split(' '));
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function hlLine(line) {
     const out = [];

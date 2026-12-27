@@ -1,8 +1,6 @@
 // Paths and terrain. 'noise' writes a smooth random elevation
 // field, a rule turns it into terrain, and 'path' carves the cheapest road
 // from the start on the left edge to the exit on the right, around the hills.
-// @expect grid land count(road) >= 40
-// @expect grid land count(water) >= 100
 
 tag terrain {
     water
@@ -57,6 +55,3 @@ sequence main {
          passable=(!(land is water)), cost=(1 + elevation))
 }
 
-// Exercise: let the road cross water, at a price. Drop 'passable' and give
-// 'cost' a term for water, such as 'cost=(if(land is water, 30, 1 + elevation))'.
-// Lower the 30 until the road starts building bridges.

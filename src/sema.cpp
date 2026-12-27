@@ -690,6 +690,7 @@ struct analyzer {
         {"neighbors", ce_kind::neighbors_, 2, true},
         {"adjacent",  ce_kind::adjacent_,  2, true},
         {"reachable", ce_kind::reachable_, 2, true},
+        {"contact",   ce_kind::contact_,   2, true},   // two nodes, no selector
         // quantifiers: a node, then a selector tested against its own cells;
         // `count` with the selector alone is a global query
         {"some",      ce_kind::some_,      2, true},
@@ -1045,7 +1046,9 @@ struct analyzer {
     int compile_graph_call(expr const& e, builtin_spec const& spec, val_type& t, int ctx_tag) {
         auto fail = [&](std::string msg) { return poison(e.loc, std::move(msg), t); };
         bool quant = is_quantifier(spec.kind);
+        bool nodes_only = spec.kind == ce_kind::contact_;
         std::string usage = e.ident + (quant ? "(n, light[.])"
+                                     : nodes_only ? "(a, b)"
                                      : spec.arity == 3 ? "(n, rooms[Start], marks[leaf])"
                                                        : "(n, rooms[Start])");
         if (e.args[0]->kind == expr_kind::selector)
@@ -1059,6 +1062,8 @@ struct analyzer {
         // a target: a selector (sel = its id) or a node (target = its expr);
         // -1, or the poisoned result after reporting an error
         auto compile_target = [&](expr const& a, int& sel, int& target) {
+            if (nodes_only && a.kind == expr_kind::selector)
+                return fail("'" + e.ident + "' takes two nodes, not a selector, e.g. " + usage);
             if (a.kind == expr_kind::selector) {
                 sel = compile_selector(a);
                 return -1;
@@ -1069,7 +1074,8 @@ struct analyzer {
             val_type tt;
             target = compile_expr(a, ctx_tag, tt);
             if (tt != val_type::node)
-                return fail("the target of '" + e.ident + "' is a node or a selector, e.g. " + usage);
+                return fail("the target of '" + e.ident + (nodes_only ? "' is a node, e.g. "
+                                                    : "' is a node or a selector, e.g. ") + usage);
             if (node_graph(target) != graph)
                 return fail("the target of '" + e.ident + "' is a node of a different graph");
             return -1;
@@ -2083,6 +2089,7 @@ struct analyzer {
         case ce_kind::ge: return node(ce_kind::le, canon(e.b, perm), canon(e.a, perm));
         case ce_kind::distance_: case ce_kind::neighbors_:
         case ce_kind::adjacent_: case ce_kind::reachable_:
+        case ce_kind::contact_:
             if (e.b >= 0) return sorted({canon(e.a, perm), canon(e.b, perm)});   // node target
             break;
         default:

@@ -193,7 +193,7 @@ TEST_CASE("inspect: graph layers in symbols, outline, and refs") {
     CHECK(has(j, "{\"kind\":\"graph\",\"name\":\"map\""));
     CHECK(has(j, "{\"line\":6,\"col\":17,\"len\":3,\"kind\":\"graph\",\"target\":\"map\"}"));
     CHECK(has(j, "{\"line\":6,\"col\":49,\"len\":5,\"kind\":\"layer\",\"target\":\"level\"}"));
-    CHECK(has(j, "\"graph_functions\":[\"distance\",\"neighbors\",\"adjacent\",\"reachable\","
+    CHECK(has(j, "\"graph_functions\":[\"distance\",\"neighbors\",\"adjacent\",\"reachable\",\"contact\","
                  "\"some\",\"count\",\"farthest\",\"nodes\",\"edges\"]"));
     CHECK(has(j, "\"node_attributes\":[\"degree\",\"size\",\"value\"]"));
 }
