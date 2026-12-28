@@ -60,7 +60,7 @@
           }
         },
         {
-          "match": "(@)([A-Za-z_][A-Za-z0-9_]*)(=)([A-Za-z_][A-Za-z0-9_]*|[0-9]+)",
+          "match": "(@)([A-Za-z_][A-Za-z0-9_]*)(=)([A-Za-z_][A-Za-z0-9_]*|-?[0-9]+|#[A-Za-z0-9_]+)",
           "captures": {
             "1": { "name": "punctuation.definition.annotation.levelscript" },
             "2": { "name": "storage.type.annotation.directive.levelscript" },

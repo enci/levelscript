@@ -1,25 +1,131 @@
+// Graphs can also be defined on number grids, without explicit nodes and edges tags;
+// a node is defined as continuous region tiles with the same value and edge to 
+// every node that it shares a border with.
+//
+// We can write graph matching by using a {} block on after the graph layer name.
+// Withing this block we express the topology of the subgraph we are matching; with 
+// the unique nodes are written as unique variables and the edges as "--" between then
 // @preview=stack
+
+tag geometry {
+    W   // @name=wall
+    F   // @name=floor
+    D   // @name=door
+}
 
 layers {
     zones: grid of number       // @view=border
     zone_graph: graph of zones  // @view=nodes
+    //                   ^- number grid here creates the graph as described 
+    level: grid of geometry   // @view=fill
+    level_graph: graph of level(nodes=F, edges=D)	// @view=regions
 }
 
-params {    
-    min_zone_size: number = 80
-}
-
+// We are matching a node 'a' with an edge to node 'b'
+// with contact "area" between them bigger than 3
+// When match, we write the zones (layer) value of booth nodes
+// to the "value" of 'a';in this case its number value from zones.
 rule merge {
     zone_graph {?a -- ?b}
+    //           ^ ^- edge operator
+    //           +- variable, as before, but now set to graph node
+    when(contact(a, b) > 3)
+    //   ^       ^--^- variable names for nodes
+    //   +- graph function (takes nodes)
     => { all
         a.zones = (a.value)
         b.zones = (a.value)
+    //    ^          ^- any expression that evaluates to the matching type, 
+    //    |             hence the '()' evaluation brackets
+    //    +- any grid layer
+    // The write will be to all tiles that the node covers 
     }
 }
 
+// From previous sample
+rule wall_between<rotation=90> {
+    zones[?a ?b]
+    when (a != b)
+    =>
+    level[* W ]
+}
+
+// Small fix for some (internal) corners 
+rule wall_corners<rotation=90> {
+    zones[
+        *  ?a 
+        ?a ?a ]
+    level[
+        .  W 
+        W  . ]
+    =>
+    level[
+        *  W 
+        W  W ]
+}
+
+// From previous sample
+rule create_door<rotation=all> {
+    level[    
+        F W . 
+        F W . 
+        F W . 
+    ] => level[
+        F W F 
+        F D F 
+        F W F 
+    ]
+}
+
+// From previous sample
+rule fill_room <rotation=all> { level[F . ] => level[F F ] }
+
+// From previous sample
+sequence expand_room {
+    once create_door
+    settle fill_room
+}
+
+// From previous sample
+sequence connect_rooms {
+    once { level[.] => level[F] }
+    settle fill_room
+    settle expand_room
+}
+
+// With this rule we place a door (and thus connect) any rooms
+// that are 4 or more nodes away. This affects the graph so it's
+// applied with 'grow'
+rule create_loops<rotation=all> {
+    level[    
+        F W F 
+        F W F 
+        F W F ]
+    level_graph[    
+        *  * *  
+        ?a * ?b 
+        *  * *  ]
+    // We can use a graph layer in a grid rule (as our graphs are always spatial)
+    // and bind variables per tile. This variables will in be bound to 
+    when(distance(a,b) >= 4)
+    //   ^- distance (in this context) is a graph function and give ths number of 
+    //      edges between two 
+    =>
+    level[
+        F W F 
+        F D F 
+        F W F ]
+}
 
 sequence main {
     resize(40, 30)
     bsp(into=zones, min=5, max=12)  // @hold=10
-    everywhere merge
+    everywhere merge                // @speed=-5 @hold=10
+    everywhere wall_between         // @speed=10
+    everywhere wall_corners         // @hold=10
+    settle connect_rooms            // @speed=10
+
+    pad(1)                          // an empty ring around every grid
+    everywhere { level[.] => level[W] } // @speed=3
+    grow create_loops               // @speed=-5 @hold=10
 }
